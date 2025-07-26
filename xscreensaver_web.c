@@ -61,8 +61,6 @@ static double frand(double max) {
 #define XK_Delete 0xffff
 #endif
 
-// X11 color constants (already defined in jwxyz.h, so we don't redefine them)
-
 // Color generation constants
 #define MAXPOINTS 10
 
@@ -179,7 +177,6 @@ typedef struct {
     Bool in_begin_end;
 } ImmediateMode;
 
-// Global state
 static MatrixStack modelview_stack;
 static MatrixStack projection_stack;
 static MatrixStack texture_stack;
@@ -501,8 +498,6 @@ void glMatrixMode(GLenum mode) {
     printf("glMatrixMode: %d\n", mode);
 }
 
-
-
 void glOrtho(GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble near_val, GLdouble far_val) {
     printf("glOrtho: %.3f, %.3f, %.3f, %.3f, %.3f, %.3f\n", left, right, bottom, top, near_val, far_val);
 
@@ -527,8 +522,6 @@ void glOrtho(GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdou
         printf("Orthographic matrix applied\n");
     }
 }
-
-
 
 void glLoadIdentity(void) {
     MatrixStack *stack;
