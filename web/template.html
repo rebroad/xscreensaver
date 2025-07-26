@@ -218,6 +218,12 @@
             display: none;
         }
 
+        #debug-log {
+            /* Let the panel handle scrolling, but ensure content flows properly */
+            word-wrap: break-word;
+            white-space: pre-wrap;
+        }
+
         #debug-toggle {
             position: fixed;
             top: 10px;
@@ -342,6 +348,8 @@
     </div>
 
     <script>
+        console.log('DEBUG: Script starting...');
+
         // Debug pause functionality
         var debugPaused = false;
         function toggleDebugPause() {
@@ -349,15 +357,68 @@
             document.getElementById('debug-pause-btn').textContent = debugPaused ? 'Resume' : 'Pause';
         }
 
+        // Smart auto-scroll function - checks if user is at bottom and scrolls if needed
+        function smartScrollToBottom(debugLog) {
+            if (!debugLog) return;
+
+            // Check if user is already at the bottom (within 5px tolerance)
+            var scrollDiff = debugLog.scrollHeight - debugLog.scrollTop - debugLog.clientHeight;
+            var isAtBottom = scrollDiff < 5;
+
+            console.log('Scroll debug:', {
+                scrollHeight: debugLog.scrollHeight,
+                scrollTop: debugLog.scrollTop,
+                clientHeight: debugLog.clientHeight,
+                scrollDiff: scrollDiff,
+                isAtBottom: isAtBottom
+            });
+
+            // Only auto-scroll if they're already at the bottom
+            if (isAtBottom) {
+                debugLog.scrollTop = debugLog.scrollHeight;
+                console.log('Auto-scrolling to bottom');
+            } else {
+                console.log('Not auto-scrolling - user scrolled up');
+            }
+        }
+
+        // Helper function to add debug log with smart scrolling
+        function addDebugLog(message) {
+            if (debugPaused) {
+                return;
+            }
+
+            var debugPanel = document.getElementById('debug-panel');
+            var debugLog = document.getElementById('debug-log');
+            if (!debugPanel || !debugLog) {
+                console.log('DEBUG: No debug panel or log element found!');
+                return;
+            }
+
+            // Check scroll position BEFORE adding content (use the panel, not the log)
+            var wasAtBottom = (debugPanel.scrollHeight - debugPanel.scrollTop - debugPanel.clientHeight) < 5;
+
+            // Add the message
+            var timestamp = new Date().toLocaleTimeString();
+            debugLog.innerHTML += '[' + timestamp + '] ' + message + '<br>';
+
+            // Only scroll if user was already at the bottom
+            if (wasAtBottom) {
+                // Use requestAnimationFrame to ensure DOM has updated
+                requestAnimationFrame(function() {
+                    debugPanel.scrollTop = debugPanel.scrollHeight;
+                });
+            }
+        }
+
+        // Test our debug system immediately
+        setTimeout(function() {
+            addDebugLog('Debug system initialized and ready!');
+        }, 1000);
+
         // Global error handler
         window.onerror = function(msg, url, line, col, error) {
-            if (debugPaused) return;
-            var debugLog = document.getElementById('debug-log');
-            if (debugLog) {
-                var timestamp = new Date().toLocaleTimeString();
-                debugLog.innerHTML += '[' + timestamp + '] ERROR: ' + msg + ' at ' + url + ':' + line + '<br>';
-                debugLog.scrollTop = debugLog.scrollHeight;
-            }
+            addDebugLog('ERROR: ' + msg + ' at ' + url + ':' + line);
         };
 
         // Configure Module before loading the generated JS
@@ -370,25 +431,11 @@
                 }
 
                 // Log to debug panel
-                if (!debugPaused) {
-                    var debugLog = document.getElementById('debug-log');
-                    if (debugLog) {
-                        var timestamp = new Date().toLocaleTimeString();
-                        debugLog.innerHTML += '[' + timestamp + '] Status: ' + text + '<br>';
-                        debugLog.scrollTop = debugLog.scrollHeight;
-                    }
-                }
+                addDebugLog('Status: ' + text);
             },
             print: function(...args) {
                 // Log to debug panel
-                if (!debugPaused) {
-                    var debugLog = document.getElementById('debug-log');
-                    if (debugLog) {
-                        var timestamp = new Date().toLocaleTimeString();
-                        debugLog.innerHTML += '[' + timestamp + '] Print: ' + args.join(' ') + '<br>';
-                        debugLog.scrollTop = debugLog.scrollHeight;
-                    }
-                }
+                addDebugLog(args.join(' '));
             },
             onRuntimeInitialized: function() {
                 console.log('Module runtime initialized');
@@ -400,14 +447,7 @@
                 }
 
                 // Log to debug panel
-                if (!debugPaused) {
-                    var debugLog = document.getElementById('debug-log');
-                    if (debugLog) {
-                        var timestamp = new Date().toLocaleTimeString();
-                        debugLog.innerHTML += '[' + timestamp + '] Module runtime initialized<br>';
-                        debugLog.scrollTop = debugLog.scrollHeight;
-                    }
-                }
+                addDebugLog('Module runtime initialized');
 
                 // Set up controls
                 setupControls();
