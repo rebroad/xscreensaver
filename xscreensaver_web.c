@@ -207,6 +207,8 @@ static void handle_1280_error(const char *location) {
     }
 }
 
+// Macro that automatically includes the line number - only compiled when FINDBUG_MODE is defined
+#ifdef FINDBUG_MODE
 // Helper function to check for OpenGL errors and handle them consistently
 static void check_gl_error_wrapper_internal(const char *location, int line) {
     GLenum error = glGetError();
@@ -218,8 +220,10 @@ static void check_gl_error_wrapper_internal(const char *location, int line) {
     }
 }
 
-// Macro that automatically includes the line number
 #define check_gl_error_wrapper(location) check_gl_error_wrapper_internal(location, __LINE__)
+#else
+#define check_gl_error_wrapper(location) /* No-op when FINDBUG_MODE not defined */
+#endif
 
 // Provide glGetDoublev since WebGL only has glGetFloatv
 void glGetDoublev_web(GLenum pname, GLdouble *params) {
