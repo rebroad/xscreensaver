@@ -355,6 +355,11 @@
 
         <!-- Debug Toggle Button -->
         <button id="debug-toggle" onclick="document.getElementById('debug-panel').style.display='block'; this.style.display='none';">Debug</button>
+
+        <!-- Memory Display (only shown in debug builds) -->
+        <div id="memory-display" style="position: fixed; top: 10px; right: 10px; background: rgba(0,0,0,0.8); color: white; padding: 5px 10px; border-radius: 5px; font-family: monospace; font-size: 12px; z-index: 1000; display: none;">
+            Memory: --MB / --MB
+        </div>
     </div>
 
     <script>
@@ -510,9 +515,77 @@
                                    ", speed=" + speedSlider.value +
                                    ", thickness=" + thicknessSlider.value);
                     }
+
+                    // Memory monitoring is disabled by default
+                    // Call enableMemoryMonitoring() from C code if needed
                 }, 100); // Small delay to ensure hack_init has completed
             }
         };
+
+        // Memory monitoring (disabled by default)
+        var memoryMonitorInterval;
+        var memoryMonitoringEnabled = false;
+
+        function enableMemoryMonitoring() {
+            memoryMonitoringEnabled = true;
+            var memoryDisplay = document.getElementById('memory-display');
+            if (memoryDisplay) {
+                memoryDisplay.style.display = 'block';
+            }
+            startMemoryMonitoring();
+        }
+
+        function startMemoryMonitoring() {
+            if (!memoryMonitoringEnabled) return;
+
+            if (memoryMonitorInterval) {
+                clearInterval(memoryMonitorInterval);
+            }
+
+            memoryMonitorInterval = setInterval(function() {
+                try {
+                    if (Module && Module.HEAPU8) {
+                        var totalMemory = Module.HEAPU8.length;
+                        var usedMemory = totalMemory;
+
+                        // Try to get more detailed memory info if available
+                        if (Module._emscripten_get_heap_size) {
+                            usedMemory = Module._emscripten_get_heap_size();
+                        }
+
+                        var memoryMB = (usedMemory / (1024 * 1024)).toFixed(2);
+                        var totalMB = (totalMemory / (1024 * 1024)).toFixed(2);
+
+                        // Update memory display if it exists
+                        var memoryDisplay = document.getElementById('memory-display');
+                        if (memoryDisplay) {
+                            memoryDisplay.textContent = `Memory: ${memoryMB}MB / ${totalMB}MB`;
+                        }
+
+                        // Check for potential memory leak (if memory usage is growing rapidly)
+                        if (window.lastMemoryUsage && usedMemory > window.lastMemoryUsage * 1.1) {
+                            addDebugLog(`WARNING: Memory usage increased by ${((usedMemory - window.lastMemoryUsage) / (1024 * 1024)).toFixed(2)}MB`);
+                        }
+                        window.lastMemoryUsage = usedMemory;
+                    } else {
+                        // Fallback if HEAPU8 is not available
+                        var memoryDisplay = document.getElementById('memory-display');
+                        if (memoryDisplay) {
+                            memoryDisplay.textContent = `Memory: Monitoring unavailable`;
+                        }
+                    }
+                } catch (error) {
+                    console.log('Memory monitoring error:', error);
+                    var memoryDisplay = document.getElementById('memory-display');
+                    if (memoryDisplay) {
+                        memoryDisplay.textContent = `Memory: Error`;
+                    }
+                }
+            }, 1000); // Check every second
+        }
+
+        // Make memory monitoring enable function available globally for C code
+        window.enableMemoryMonitoring = enableMemoryMonitoring;
 
         // Set up control event listeners
         function setupControls() {
