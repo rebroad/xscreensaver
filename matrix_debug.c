@@ -128,49 +128,39 @@ void debug_matrix_stack(const char* name, void* stack) {
 }
 #endif
 
-// Matrix utility functions
-void matrix_identity(float* m) {
-    m[0] = 1.0f; m[1] = 0.0f; m[2] = 0.0f; m[3] = 0.0f;
-    m[4] = 0.0f; m[5] = 1.0f; m[6] = 0.0f; m[7] = 0.0f;
-    m[8] = 0.0f; m[9] = 0.0f; m[10] = 1.0f; m[11] = 0.0f;
-    m[12] = 0.0f; m[13] = 0.0f; m[14] = 0.0f; m[15] = 1.0f;
-}
 
-void matrix_multiply(float* result, const float* a, const float* b) {
-    float temp[16];
-    for (int i = 0; i < 4; i++) {
-        for (int j = 0; j < 4; j++) {
-            temp[i*4 + j] = 0.0f;
-            for (int k = 0; k < 4; k++) {
-                temp[i*4 + j] += a[i*4 + k] * b[k*4 + j];
-            }
-        }
+
+// Function to read current OpenGL matrix state
+void debug_current_opengl_matrix(const char* label) {
+    GLfloat matrix[16];
+    GLenum matrix_mode;
+
+    // Determine which matrix to read based on current mode
+    switch (current_matrix_mode) {
+        case GL_MODELVIEW:
+            matrix_mode = GL_MODELVIEW_MATRIX;
+            break;
+        case GL_PROJECTION:
+            matrix_mode = GL_PROJECTION_MATRIX;
+            break;
+        case GL_TEXTURE:
+            matrix_mode = GL_TEXTURE_MATRIX;
+            break;
+        default:
+            matrix_mode = GL_MODELVIEW_MATRIX;
+            break;
     }
-    memcpy(result, temp, 16 * sizeof(float));
-}
 
-void matrix_translate(float* m, float x, float y, float z) {
-    float translate[16];
-    matrix_identity(translate);
-    translate[12] = x;
-    translate[13] = y;
-    translate[14] = z;
-    matrix_multiply(m, m, translate);
-}
+    // Read the actual OpenGL matrix
+    glGetFloatv(matrix_mode, matrix);
 
-void matrix_rotate(float* m, float angle, float x, float y, float z) {
-    // Simplified rotation - in practice you'd want a full rotation matrix
-    // For debugging purposes, we'll just log the rotation
-    matrix_debug_log("Rotation: %.3f degrees around (%.3f, %.3f, %.3f)\n", angle, x, y, z);
-}
-
-void matrix_scale(float* m, float x, float y, float z) {
-    float scale[16];
-    matrix_identity(scale);
-    scale[0] = x;
-    scale[5] = y;
-    scale[10] = z;
-    matrix_multiply(m, m, scale);
+    // Display the matrix
+    matrix_debug_log("=== %s Matrix ===\n", label);
+    for (int i = 0; i < 4; i++) {
+        matrix_debug_log("  [%.6f %.6f %.6f %.6f]\n",
+           matrix[i*4], matrix[i*4+1], matrix[i*4+2], matrix[i*4+3]);
+    }
+    matrix_debug_log("================\n");
 }
 
 // Debug matrix operations
@@ -321,67 +311,106 @@ void debug_glOrtho(GLdouble left, GLdouble right, GLdouble bottom, GLdouble top,
 void debug_glFrustum(GLdouble left, GLdouble right, GLdouble bottom, GLdouble top, GLdouble near_val, GLdouble far_val) {
     AUTO_INIT_NATIVE(real_glFrustum);
 
-    matrix_debug_log("glFrustum(%f, %f, %f, %f, %f, %f) - Matrix will be modified\n", left, right, bottom, top, near_val, far_val);
+    matrix_debug_log("glFrustum(%f, %f, %f, %f, %f, %f)\n", left, right, bottom, top, near_val, far_val);
+
+    // Show matrix state before frustum
+    debug_current_opengl_matrix("Before Frustum");
 
     // Call real function (works for both native and WebGL)
     if (real_glFrustum) {
         real_glFrustum(left, right, bottom, top, near_val, far_val);
     }
+
+    // Show matrix state after frustum
+    debug_current_opengl_matrix("After Frustum");
 }
 
 void debug_glTranslatef(GLfloat x, GLfloat y, GLfloat z) {
     AUTO_INIT_NATIVE(real_glTranslatef);
 
-    matrix_debug_log("glTranslatef(%f, %f, %f) - Matrix will be modified\n", x, y, z);
+    // Log the operation parameters
+    matrix_debug_log("glTranslatef(%.3f, %.3f, %.3f)\n", x, y, z);
+
+    // Show matrix state before transformation
+    debug_current_opengl_matrix("Before Translate");
 
     // Call real function (works for both native and WebGL)
     if (real_glTranslatef) {
         real_glTranslatef(x, y, z);
     }
+
+    // Show matrix state after transformation
+    debug_current_opengl_matrix("After Translate");
 }
 
 void debug_glRotatef(GLfloat angle, GLfloat x, GLfloat y, GLfloat z) {
     AUTO_INIT_NATIVE(real_glRotatef);
 
-    matrix_debug_log("glRotatef(%f, %f, %f, %f) - Matrix will be modified\n", angle, x, y, z);
+    // Log the operation parameters
+    matrix_debug_log("glRotatef(%.3f degrees around %.3f, %.3f, %.3f)\n", angle, x, y, z);
+
+    // Show matrix state before transformation
+    debug_current_opengl_matrix("Before Rotate");
 
     // Call real function (works for both native and WebGL)
     if (real_glRotatef) {
         real_glRotatef(angle, x, y, z);
     }
+
+    // Show matrix state after transformation
+    debug_current_opengl_matrix("After Rotate");
 }
 
 void debug_glScalef(GLfloat x, GLfloat y, GLfloat z) {
     AUTO_INIT_NATIVE(real_glScalef);
 
-    matrix_debug_log("glScalef(%f, %f, %f)\n", x, y, z);
+    // Log the operation parameters
+    matrix_debug_log("glScalef(%.3f, %.3f, %.3f)\n", x, y, z);
+
+    // Show matrix state before transformation
+    debug_current_opengl_matrix("Before Scale");
 
     // Call real function (works for both native and WebGL)
     if (real_glScalef) {
         real_glScalef(x, y, z);
     }
+
+    // Show matrix state after transformation
+    debug_current_opengl_matrix("After Scale");
 }
 
 void debug_glPushMatrix(void) {
     AUTO_INIT_NATIVE(real_glPushMatrix);
 
-    matrix_debug_log("glPushMatrix() - Stack depth will increase\n");
+    matrix_debug_log("glPushMatrix()\n");
+    
+    // Show the matrix being pushed onto the stack
+    debug_current_opengl_matrix("Matrix Being Pushed");
 
     // Call real function (works for both native and WebGL)
     if (real_glPushMatrix) {
         real_glPushMatrix();
     }
+    
+    matrix_debug_log("✓ Matrix pushed to stack\n");
 }
 
 void debug_glPopMatrix(void) {
     AUTO_INIT_NATIVE(real_glPopMatrix);
 
-    matrix_debug_log("glPopMatrix() - Stack depth will decrease\n");
+    matrix_debug_log("glPopMatrix()\n");
+    
+    // Show the current matrix before popping (what will be discarded)
+    debug_current_opengl_matrix("Current Matrix (Before Pop)");
 
     // Call real function (works for both native and WebGL)
     if (real_glPopMatrix) {
         real_glPopMatrix();
     }
+    
+    // Show the matrix after popping (what was restored from stack)
+    debug_current_opengl_matrix("Restored Matrix (After Pop)");
+    matrix_debug_log("✓ Matrix popped from stack\n");
 }
 
 void debug_glMultMatrixf(const GLfloat* m) {
@@ -430,14 +459,22 @@ void debug_gluLookAt(GLdouble eyex, GLdouble eyey, GLdouble eyez,
 
 // Additional debug functions for both native and web
 void debug_glMultMatrixd(const GLdouble* m) {
-    matrix_debug_log("glMultMatrixd([%f, %f, %f, %f, %f, %f, %f, %f, %f, %f, %f, %f, %f, %f, %f, %f])\n",
-                     m[0], m[1], m[2], m[3], m[4], m[5], m[6], m[7],
-                     m[8], m[9], m[10], m[11], m[12], m[13], m[14], m[15]);
+    matrix_debug_log("glMultMatrixd - Input Matrix:\n");
+    for (int i = 0; i < 4; i++) {
+        matrix_debug_log("  [%.6f %.6f %.6f %.6f]\n",
+           m[i*4], m[i*4+1], m[i*4+2], m[i*4+3]);
+    }
+
+    // Show matrix state before multiplication
+    debug_current_opengl_matrix("Before MultMatrixd");
 
     // Call real function (works for both native and WebGL)
     if (real_glMultMatrixd) {
         real_glMultMatrixd(m);
     }
+
+    // Show matrix state after multiplication
+    debug_current_opengl_matrix("After MultMatrixd");
 }
 
 void debug_glTranslated(GLdouble x, GLdouble y, GLdouble z) {
