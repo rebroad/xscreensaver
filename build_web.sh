@@ -8,6 +8,7 @@ set -e
 # Parse command line arguments
 DEBUG_MODE=false
 MEMORY_DEBUG=false
+MATRIX_DEBUG=false
 while [[ $# -gt 0 ]]; do
     case $1 in
         -debug)
@@ -18,8 +19,12 @@ while [[ $# -gt 0 ]]; do
             MEMORY_DEBUG=true
             shift
             ;;
+        -matrix-debug)
+            MATRIX_DEBUG=true
+            shift
+            ;;
         *)
-            echo "Usage: $0 [-debug] [-memory]"
+            echo "Usage: $0 [-debug] [-memory] [-matrix-debug]"
             echo "  -debug: Enable FINDBUG mode for GL error hunting"
             echo "  -memory: Enable memory debugging and leak detection"
             exit 1
@@ -99,7 +104,6 @@ EMCC_ARGS=(
     -DHAVE_CONFIG_H
     -DWEB_BUILD
     -DHAVE_JWXYZ
-    -DMATRIX_DEBUG
     -s USE_WEBGL2=1
     -s FULL_ES3=1
     -s ALLOW_MEMORY_GROWTH=1
@@ -124,7 +128,6 @@ EMCC_ARGS=(
     $GLX_DIR/gltrackball.c
     $GLX_DIR/normals.c
     $JWXYZ_DIR/jwxyz-timers.c
-    $REPO_ROOT/matrix_debug.c
     -o index.html
     --shell-file $REPO_ROOT/web/template.html
 )
@@ -147,6 +150,11 @@ if [ "$MEMORY_DEBUG" = true ]; then
         -s ABORTING_MALLOC=0
         "${EMCC_ARGS[@]}"
     )
+fi
+
+# Add matrix debugging flag and source file if requested
+if [ "$MATRIX_DEBUG" = true ]; then
+    EMCC_ARGS=(-DMATRIX_DEBUG "$REPO_ROOT/matrix_debug.c" "${EMCC_ARGS[@]}")
 fi
 
 # Compile with emscripten using custom HTML template
