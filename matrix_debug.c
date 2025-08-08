@@ -232,8 +232,8 @@ void init_matrix_debug_functions(void) {
 
     matrix_debug_log("Matrix debug: WebGL build - initialized function pointers to xscreensaver_web functions\n");
     #else
-    // For now, we'll use dlsym to get the real functions
-    // This requires linking with -ldl
+    // For native builds, use dlsym to get the real OpenGL functions
+    // This is the standard approach for function interception on Linux
     #ifdef __linux__
     #include <dlfcn.h>
 
@@ -284,6 +284,9 @@ void init_matrix_debug_functions(void) {
     }
     #endif // __linux__
     #endif // else WEB_BUILD
+
+    // Initialize matrix validation for both native and WebGL builds
+    matrix_debug_validate_init();
 }
 
 // Wrapper function implementations
@@ -503,7 +506,6 @@ void debug_glTranslated(GLdouble x, GLdouble y, GLdouble z) {
     }
 }
 
-#ifdef MATRIX_DEBUG_VALIDATE
 // Reference matrix state for validation
 static float reference_modelview[16];
 static float reference_projection[16];
@@ -616,6 +618,5 @@ void matrix_debug_validate_init(void) {
 
     matrix_debug_log("Matrix validation initialized with deterministic random seed\n");
 }
-#endif // MATRIX_DEBUG_VALIDATE
 
 #endif // MATRIX_DEBUG
