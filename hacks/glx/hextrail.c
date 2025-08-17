@@ -197,7 +197,7 @@ make_plane (ModeInfo *mi)
 }
 
 static int
-add_arms (ModeInfo *mi, hexagon *h0)
+add_arms (ModeInfo *mi, hexagon *h0, GLfloat incoming_speed)
 {
   hextrail_configuration *bp = &bps[MI_SCREEN(mi)];
   int i;
@@ -232,8 +232,10 @@ add_arms (ModeInfo *mi, hexagon *h0)
       a0->state = OUT;
       a0->ratio = 0;
       a1->ratio = 0;
-      a0->speed = 0.05 * speed * (0.8 + frand(1.0));
-      a1->speed = a0->speed;
+      /* Blend speeds: 80% incoming speed, 20% original random algorithm */
+      GLfloat random_speed = 0.05 * (0.8 + frand(1.0));
+      a0->speed = incoming_speed > 0 ?
+        (0.8 * incoming_speed + 0.2 * random_speed) : random_speed;
 
       h1->border_state = IN;
 
@@ -380,7 +382,7 @@ tick_hexagons (ModeInfo *mi)
               {
                 /* Just finished growing from edge to center.
                    Look for any available exits. */
-                if (add_arms (mi, h0)) {
+                if (add_arms (mi, h0, a0->speed)) {
                   bp->live_count--;
                   if (bp->live_count < 0) abort();
                   a0->state = DONE;
@@ -459,7 +461,7 @@ tick_hexagons (ModeInfo *mi)
           }
         h0 = &bp->hexagons[y * bp->grid_w + x];
         if (h0->border_state == EMPTY &&
-            add_arms (mi, h0)) {
+            add_arms (mi, h0, 0.0)) {
           h0->border_state = DONE;
           break;
         }
