@@ -159,7 +159,7 @@ int gluProject(GLdouble objx, GLdouble objy, GLdouble objz,
 
 // Debug logging control
 static Bool debug_logging_enabled = True;
-static int debug_level = 0; // Control debug output levels
+extern int debug_level; // defined in utils/debug.c
 
 // Function to re-enable debug logging
 EMSCRIPTEN_KEEPALIVE
@@ -189,18 +189,6 @@ EMSCRIPTEN_KEEPALIVE
 void set_debug_level(int level) {
     debug_level = level;
     printf("Debug level set to %d\n", level);
-}
-
-// Debug function - level 0 goes to stderr, level 1+ goes to stdout
-void DL(int level, const char* format, ...) {
-    if (!debug_logging_enabled) return;
-    if (level <= debug_level) {
-        va_list args;
-        va_start(args, format);
-        if (level == 0) vfprintf(stderr, format, args);
-        else vfprintf(stdout, format, args);
-        va_end(args);
-    }
 }
 
 // Memory tracking functions
@@ -970,6 +958,7 @@ static int init_webgl() {
 // Generic web initialization
 EMSCRIPTEN_KEEPALIVE
 int xscreensaver_web_init(init_func init, draw_func draw, reshape_func reshape, free_func free, handle_event_func handle_event) {
+    debug_level = 1;
     DL(1, "xscreensaver_web_init called\n");
 
     // Initialize random seed for consistent but varied colors
@@ -1053,6 +1042,7 @@ void set_speed(GLfloat new_speed) {
 EMSCRIPTEN_KEEPALIVE
 void set_thickness(GLfloat new_thickness) {
     extern GLfloat thickness;
+    DL(1, "DEBUG: set_thickness called with %.3f, current thickness=%.3f\n", new_thickness, thickness);
     thickness = new_thickness;
     DL(1, "Thickness set to: %f\n", thickness);
 
