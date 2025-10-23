@@ -1175,21 +1175,21 @@ void set_thickness(GLfloat new_thickness) {
 EMSCRIPTEN_KEEPALIVE
 void set_spin(int new_spin_enabled) {
     extern Bool do_spin;
-    extern void update_hextrail_rotator(void);
+    extern void update_hextrail_rotator(ModeInfo *mi);
     DL(2, "DEBUG: set_spin called with %d, current do_spin=%d\n", new_spin_enabled, do_spin);
     do_spin = new_spin_enabled;
     DL(1, "Spin %s (do_spin now=%d)\n", do_spin ? "enabled" : "disabled", do_spin);
-    update_hextrail_rotator();
+    update_hextrail_rotator(&web_mi);
 }
 
 EMSCRIPTEN_KEEPALIVE
 void set_wander(int new_wander_enabled) {
     extern Bool do_wander;
-    extern void update_hextrail_rotator(void);
+    extern void update_hextrail_rotator(ModeInfo *mi);
     DL(2, "DEBUG: set_wander called with %d, current do_wander=%d\n", new_wander_enabled, do_wander);
     do_wander = new_wander_enabled;
     DL(1, "Wander %s (do_wander now=%d)\n", do_wander ? "enabled" : "disabled", do_wander);
-    update_hextrail_rotator();
+    update_hextrail_rotator(&web_mi);
 }
 
 EMSCRIPTEN_KEEPALIVE
