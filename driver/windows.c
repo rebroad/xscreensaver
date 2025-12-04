@@ -20,6 +20,7 @@
 #endif /* HAVE_UNAME */
 
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <pwd.h>		/* for getpwuid() */
@@ -469,6 +470,8 @@ blank_screen (saver_info *si)
   Bool user_active_p = False;
   int i;
   Bool grabbing_supported_p = True;
+
+  debug_log ("%s: [BLANK_SCREEN] called - starting blank_screen()", blurb());
 
   initialize_screensaver_window (si);
   sync_server_dpms_settings (si);
