@@ -471,7 +471,8 @@ blank_screen (saver_info *si)
   int i;
   Bool grabbing_supported_p = True;
 
-  si->actually_blanked_p = False;  /* Reset flag - will be set to True if raise_windows() is called */
+  si->fade_was_interrupted_p = False;  /* Reset fade interruption tracking */
+  si->interrupted_fade_ratio = 0.0;  /* Reset interrupted fade ratio */
   debug_log ("%s: [BLANK_SCREEN] called - starting blank_screen()", blurb());
 
   initialize_screensaver_window (si);
@@ -552,12 +553,18 @@ blank_screen (saver_info *si)
       if (p->verbose_p) fprintf (stderr, "%s: fading...\n", blurb());
 
       /* This will take several seconds to complete. */
+      si->fade_was_interrupted_p = False;
+      si->interrupted_fade_ratio = 0.0;
       user_active_p = fade_screens (si->app, si->dpy,
                                     current_windows, si->nscreens,
                                     p->fade_seconds / 1000.0,
                                     True,  /* out_p */
                                     True,  /* from_desktop_p */
-                                    &si->fade_state);
+                                    &si->fade_state,
+                                    &si->interrupted_fade_ratio,
+                                    -1.0);  /* No start ratio for fade-out */
+      if (user_active_p)
+        si->fade_was_interrupted_p = True;
       free (current_windows);
 
       if (!p->verbose_p)
@@ -585,7 +592,6 @@ blank_screen (saver_info *si)
     }
 
   raise_windows (si);
-  si->actually_blanked_p = True;  /* Mark that screen was actually blanked */
   reset_watchdog_timer (si);
 
   /* user_active_p means that the user aborted the fade-out -- but that does
@@ -641,48 +647,41 @@ unblank_screen (saver_info *si)
       monitor_power_on (si, True);
 
       /* When we fade in to the desktop, first fade out from the saver to
-         black, then fade in from black to the desktop.
-         However, if the screen was never actually blanked (blank_screen()
-         returned early due to user activity), skip the fade-out since the
-         screen is already at normal brightness.
-       */
-      if (si->actually_blanked_p)
+         black, then fade in from black to the desktop. */
+      if (!si->fade_was_interrupted_p)
         {
           interrupted_p = fade_screens (si->app, si->dpy,
                                         current_windows, si->nscreens,
                                         seconds * ratio,
                                         True,  /* out_p */
                                         False, /* from_desktop_p */
-                                        &si->fade_state);
+                                        &si->fade_state,
+                                        NULL,
+                                        -1.0);
         }
+
+          for (i = 0; i < si->nscreens; i++)
+            {
+              saver_screen_info *ssi = &si->screens[i];
+              XClearWindow (si->dpy, ssi->screensaver_window);
+            }
+        }
+
+      /* If fade-out was interrupted, fade-in from that level, otherwise from black */
+      double start_ratio = si->fade_was_interrupted_p ? si->interrupted_fade_ratio : -1.0;
+      if (si->fade_was_interrupted_p)
+        debug_log ("%s: [UNBLANK_SCREEN] reusing captured fade level %.2f for fade-in", blurb(), start_ratio);
       else
-        {
-          debug_log ("%s: [UNBLANK_SCREEN] screen was never actually blanked, skipping fade-out", blurb());
-          interrupted_p = False;  /* No fade-out needed */
-        }
-
-      for (i = 0; i < si->nscreens; i++)
-    {
-      saver_screen_info *ssi = &si->screens[i];
-          XClearWindow (si->dpy, ssi->screensaver_window);
-    }
-
-      /* Only fade in if the screen was actually blanked.
-         If blank_screen() returned early, the screen is already at normal
-         brightness, so there's nothing to fade in from.
-       */
-      if (! interrupted_p && si->actually_blanked_p)
-        interrupted_p = fade_screens (si->app, si->dpy,
-                                      current_windows, si->nscreens,
-                                      seconds * (1-ratio),
-                                      False, /* out_p */
-                                      False, /* from_desktop_p */
-                                      &si->fade_state);
-      else if (! si->actually_blanked_p)
-        {
-          debug_log ("%s: [UNBLANK_SCREEN] screen was never actually blanked, skipping fade-in", blurb());
-          interrupted_p = False;  /* No fade-in needed */
-        }
+        debug_log ("%s: [UNBLANK_SCREEN] fading in from black (fade-out completed)", blurb());
+      si->fade_was_interrupted_p = False;  /* Reset for next time */
+      interrupted_p = fade_screens (si->app, si->dpy,
+                                    current_windows, si->nscreens,
+                                    seconds * (1-ratio),
+                                    False, /* out_p */
+                                    False, /* from_desktop_p */
+                                    &si->fade_state,
+                                    NULL,  /* Not tracking interruption for fade-in (OUTPUT not needed) */
+                                    start_ratio);  /* INPUT: start from interrupted ratio if available */
       free (current_windows);
 
       if (p->verbose_p)
