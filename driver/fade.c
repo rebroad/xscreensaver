@@ -76,6 +76,7 @@
 #include <stdio.h>
 #include <stdarg.h>
 #include <string.h>
+#include <math.h>
 #include <sys/time.h>
 
 #ifdef HAVE_SYS_WAIT_H
@@ -149,15 +150,15 @@ static int xf86_gamma_fade (XtAppContext, Display *, Window *wins, int count,
 #endif
 #ifdef HAVE_RANDR_12
 static int randr_gamma_fade (XtAppContext, Display *, Window *wins, int count,
-                             double secs, Bool out_p, Bool from_desktop_p, double *interrupted_ratio, double start_ratio);
+                             double secs, Bool out_p, Bool from_desktop_p, double *interrupted_ratio);
 #endif
 static int colormap_fade (XtAppContext, Display *, Window *wins, int count,
                           double secs, Bool out_p, Bool from_desktop_p,
-                          double *interrupted_ratio, double start_ratio);
+                          double *interrupted_ratio);
 static int xshm_fade (XtAppContext, Display *,
                       Window *wins, int count, double secs,
                       Bool out_p, Bool from_desktop_p, fade_state *,
-                      double *interrupted_ratio, double start_ratio);
+                      double *interrupted_ratio);
 
 
 #ifdef HAVE_XINPUT
@@ -226,8 +227,12 @@ user_event_p (Display *dpy, XEvent *event, XPointer arg)
 # include <X11/extensions/Xrandr.h>
 typedef struct {
   RRCrtc crtc;
+  RROutput output;
+  char *output_name;
   Bool enabled_p;
   XRRCrtcGamma *gamma;
+  double original_brightness;  /* Brightness at start (default 1.0) */
+  double current_brightness;   /* Current brightness (tracked since we can't query it) */
 } randr_gamma_info;
 
 /* Helper to query actual gamma ratio by comparing current gamma to original gamma */
@@ -258,10 +263,113 @@ query_actual_gamma_ratio (Display *dpy, randr_gamma_info *ginfo)
   XRRFreeGamma (current_gamma);
   return ratio;
 }
+
+/* Helper to set brightness using xrandr command (X11 BACKLIGHT property doesn't work visually) */
+static int
+set_brightness_via_xrandr (const char *output_name, double brightness)
+{
+  char cmd[256];
+  snprintf (cmd, sizeof(cmd), "xrandr --output %s --brightness %.3f 2>/dev/null", output_name, brightness);
+  int ret = system (cmd);
+  return ret;
+}
+
+/* Helper to find the last non-clamped value in a gamma ramp (from xrandr.c) */
+static int
+find_last_non_clamped (const CARD16 *array, int size)
+{
+  for (int i = size - 1; i > 0; i--)
+    {
+      if (array[i] < 0xffff)
+        return i;
+    }
+  return 0;
+}
+
+/* Helper to calculate brightness from gamma ramp (same algorithm as xrandr) */
+static double
+query_brightness (Display *dpy, RROutput output)
+{
+  double brightness = -1.0;
+
+  if (!dpy || !output)
+    return -1.0;
+
+  /* Get CRTC for this output */
+  XRRScreenResources *res = XRRGetScreenResources (dpy, DefaultRootWindow (dpy));
+  if (!res)
+    return -1.0;
+
+  XRROutputInfo *rroi = XRRGetOutputInfo (dpy, res, output);
+  if (!rroi || !rroi->crtc)
+    {
+      if (rroi) XRRFreeOutputInfo (rroi);
+      XRRFreeScreenResources (res);
+      return -1.0;
+    }
+
+  RRCrtc crtc = rroi->crtc;
+  XRRFreeOutputInfo (rroi);
+
+  /* Get gamma ramp */
+  XRRCrtcGamma *crtc_gamma = XRRGetCrtcGamma (dpy, crtc);
+  if (!crtc_gamma)
+    {
+      XRRFreeScreenResources (res);
+      return -1.0;
+    }
+
+  int size = crtc_gamma->size;
+
+  /* Calculate brightness using same algorithm as xrandr */
+  int last_red = find_last_non_clamped (crtc_gamma->red, size);
+  int last_green = find_last_non_clamped (crtc_gamma->green, size);
+  int last_blue = find_last_non_clamped (crtc_gamma->blue, size);
+  CARD16 *best_array = crtc_gamma->red;
+  int last_best = last_red;
+
+  if (last_green > last_best)
+    {
+      last_best = last_green;
+      best_array = crtc_gamma->green;
+    }
+  if (last_blue > last_best)
+    {
+      last_best = last_blue;
+      best_array = crtc_gamma->blue;
+    }
+  if (last_best == 0)
+    last_best = 1;
+
+  int middle = last_best / 2;
+  double i1 = (double)(middle + 1) / size;
+  double v1 = (double)(best_array[middle]) / 65535.0;
+  double i2 = (double)(last_best + 1) / size;
+  double v2 = (double)(best_array[last_best]) / 65535.0;
+
+  if (v2 < 0.0001)
+    {
+      /* Screen is black */
+      brightness = 0.0;
+    }
+  else
+    {
+      if ((last_best + 1) == size)
+        brightness = v2;
+      else
+        brightness = exp ((log (v2) * log (i1) - log (v1) * log (i2)) / log (i1 / i2));
+    }
+
+  XRRFreeGamma (crtc_gamma);
+  XRRFreeScreenResources (res);
+
+  return brightness;
+}
 #else
 /* Dummy type and function when RANDR not available */
 typedef void randr_gamma_info;
 static double query_actual_gamma_ratio (Display *dpy, randr_gamma_info *ginfo) { return -1.0; }
+static double query_brightness (Display *dpy, RROutput output) { (void)dpy; (void)output; return -1.0; }
 #endif
 
 /* Helper to log fade progress at 5% intervals */
@@ -287,11 +395,11 @@ log_fade_progress (double ratio, Bool out_p, int *last_logged_percent, Display *
       if (gamma_info && ngamma > 0 && dpy)
         {
           randr_gamma_info *randr_info = (randr_gamma_info *)gamma_info;
-          double actual_ratio = -1.0;
+          double min_gamma = 10.0;  /* Initialize higher than any valid gamma (typically 0.0-2.0) */
+          double max_gamma = -1.0;  /* Initialize lower than any valid gamma (gamma is non-negative) */
           int valid_count = 0;
-          double sum_ratio = 0.0;
 
-          /* Query actual gamma for all enabled screens and average them */
+          /* Query actual gamma for all enabled screens and find min/max */
           for (int i = 0; i < ngamma; i++)
             {
               if (randr_info[i].enabled_p)
@@ -299,7 +407,17 @@ log_fade_progress (double ratio, Bool out_p, int *last_logged_percent, Display *
                   double screen_ratio = query_actual_gamma_ratio (dpy, &randr_info[i]);
                   if (screen_ratio >= 0.0)
                     {
-                      sum_ratio += screen_ratio;
+                      if (valid_count == 0)
+                        {
+                          min_gamma = max_gamma = screen_ratio;
+                        }
+                      else
+                        {
+                          if (screen_ratio < min_gamma)
+                            min_gamma = screen_ratio;
+                          if (screen_ratio > max_gamma)
+                            max_gamma = screen_ratio;
+                        }
                       valid_count++;
                     }
                 }
@@ -307,18 +425,81 @@ log_fade_progress (double ratio, Bool out_p, int *last_logged_percent, Display *
 
           if (valid_count > 0)
             {
-              actual_ratio = sum_ratio / valid_count;
-              snprintf (actual_gamma_str, sizeof(actual_gamma_str), " (actual gamma: %.2f)", actual_ratio);
+              if (min_gamma == max_gamma)
+                snprintf (actual_gamma_str, sizeof(actual_gamma_str), " (actual gamma: %.2f)", min_gamma);
+              else
+                snprintf (actual_gamma_str, sizeof(actual_gamma_str), " (actual gamma: %.2f-%.2f)", min_gamma, max_gamma);
+            }
+        }
+# endif /* HAVE_RANDR_12 */
+
+      /* Query brightness for all enabled outputs and find min/max */
+      char brightness_str[64] = "";
+# ifdef HAVE_RANDR_12
+      if (gamma_info && ngamma > 0 && dpy)
+        {
+          randr_gamma_info *randr_info = (randr_gamma_info *)gamma_info;
+          double min_brightness = 10.0;  /* Initialize higher than any valid brightness (typically 0.0-2.0) */
+          double max_brightness = -1.0;   /* Initialize lower than any valid brightness (brightness is non-negative) */
+          int brightness_count = 0;
+
+          for (int i = 0; i < ngamma; i++)
+            {
+              if (randr_info[i].enabled_p && randr_info[i].output)
+                {
+                  /* Query actual brightness */
+                  double brightness = query_brightness (dpy, randr_info[i].output);
+                  if (brightness < 0.0)
+                    {
+                      /* If query failed, use tracked current_brightness as fallback */
+                      brightness = randr_info[i].current_brightness;
+                    }
+                  else
+                    {
+                      /* Update tracked brightness with queried value */
+                      randr_info[i].current_brightness = brightness;
+                    }
+
+                  /* Only include valid brightness values (>= 0.0) */
+                  if (brightness >= 0.0)
+                    {
+                      if (brightness_count == 0)
+                        {
+                          min_brightness = max_brightness = brightness;
+                        }
+                      else
+                        {
+                          if (brightness < min_brightness)
+                            min_brightness = brightness;
+                          if (brightness > max_brightness)
+                            max_brightness = brightness;
+                        }
+                      brightness_count++;
+                    }
+                }
+            }
+
+          if (brightness_count > 0)
+            {
+              if (min_brightness == max_brightness)
+                snprintf (brightness_str, sizeof(brightness_str), " (brightness: %.2f)", min_brightness);
+              else
+                snprintf (brightness_str, sizeof(brightness_str), " (brightness: %.2f-%.2f)", min_brightness, max_brightness);
+            }
+          else
+            {
+              /* If we can't get brightness from any output, show unknown */
+              snprintf (brightness_str, sizeof(brightness_str), " (brightness: unknown)");
             }
         }
 # endif /* HAVE_RANDR_12 */
 
       if (current_5_percent == 0)
-        debug_log ("[FADE] %s: 0%% (start, target=%.2f)%s", (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str);
+        debug_log ("[FADE] %s: 0%% (start, target=%.2f)%s%s", (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str, brightness_str);
       else if (current_5_percent == 100)
-        debug_log ("[FADE] %s: 100%% (complete, target=%.2f)%s", (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str);
+        debug_log ("[FADE] %s: 100%% (complete, target=%.2f)%s%s", (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str, brightness_str);
       else
-        debug_log ("[FADE] %s: %d%% (target=%.2f)%s", (out_p ? "fade-out" : "fade-in"), current_5_percent, ratio, actual_gamma_str);
+        debug_log ("[FADE] %s: %d%% (target=%.2f)%s%s", (out_p ? "fade-out" : "fade-in"), current_5_percent, ratio, actual_gamma_str, brightness_str);
       *last_logged_percent = current_5_percent;
     }
 }
@@ -451,16 +632,16 @@ defer_XDestroyWindow (XtAppContext app, Display *dpy, Window w)
 
 
 /* Returns true if canceled by user activity.
-   If interrupted_ratio is non-NULL and fade-out is interrupted, stores the
-   current fade ratio (0.0-1.0) in *interrupted_ratio.
-   If start_ratio is >= 0.0 and out_p is False, fade-in starts from start_ratio
-   instead of 0.0 (used when resuming from an interrupted fade-out).
+   If interrupted_ratio is non-NULL:
+     - For fade-out: stores the current fade ratio (0.0-1.0) in *interrupted_ratio when interrupted.
+     - For fade-in: if *interrupted_ratio > 0.0, starts fade-in from that level instead of 0.0
+       (used when resuming from an interrupted fade-out).
  */
 Bool
 fade_screens (XtAppContext app, Display *dpy,
               Window *saver_windows, int nwindows,
               double seconds, Bool out_p, Bool from_desktop_p,
-              void **closureP, double *interrupted_ratio, double start_ratio)
+              void **closureP, double *interrupted_ratio)
 {
   int status = False;
   fade_state *state = 0;
@@ -500,7 +681,7 @@ fade_screens (XtAppContext app, Display *dpy,
 # ifdef HAVE_RANDR_12
   /* Then try to do it by fading the gamma in an RANDR-specific way... */
   debug_log ("[FADE] trying RANDR gamma fade method (%s)", (out_p ? "fade-out" : "fade-in"));
-  status = randr_gamma_fade (app, dpy, saver_windows, nwindows, seconds, out_p, from_desktop_p, interrupted_ratio, start_ratio);
+  status = randr_gamma_fade (app, dpy, saver_windows, nwindows, seconds, out_p, from_desktop_p, interrupted_ratio);
   if (status == 0 || status == 1)
     {
       debug_log ("[FADE] using RANDR gamma fade method (%s)", (out_p ? "fade-out" : "fade-in"));
@@ -534,7 +715,7 @@ fade_screens (XtAppContext app, Display *dpy,
          8-bit displays. */
       debug_log ("[FADE] trying colormap fade method (%s)", (out_p ? "fade-out" : "fade-in"));
       status = colormap_fade (app, dpy, saver_windows, nwindows, seconds,
-                              out_p, from_desktop_p, interrupted_ratio, start_ratio);
+                              out_p, from_desktop_p, interrupted_ratio);
       if (status == 0 || status == 1)
         {
           debug_log ("[FADE] using colormap fade method (%s)", (out_p ? "fade-out" : "fade-in"));
@@ -551,7 +732,7 @@ fade_screens (XtAppContext app, Display *dpy,
   /* Else do it the hard way, by hacking a screenshot. */
   debug_log ("[FADE] using XSHM/OpenGL fade method (%s)", (out_p ? "fade-out" : "fade-in"));
   status = xshm_fade (app, dpy, saver_windows, nwindows, seconds, out_p,
-                      from_desktop_p, state, interrupted_ratio, start_ratio);
+                      from_desktop_p, state, interrupted_ratio);
   status = (status ? True : False);
 
   return status;
@@ -590,7 +771,7 @@ static int
 colormap_fade (XtAppContext app, Display *dpy,
                Window *saver_windows, int nwindows,
                double seconds, Bool out_p, Bool from_desktop_p,
-               double *interrupted_ratio, double start_ratio)
+               double *interrupted_ratio)
 {
   int status = -1;
   Colormap *window_cmaps = 0;
@@ -669,20 +850,24 @@ colormap_fade (XtAppContext app, Display *dpy,
     int frames = 0;
     int last_logged_percent = -1;
     double max = 1/60.0;  /* max FPS */
-    if (!out_p && start_ratio >= 0.0)
-      debug_log ("[FADE] fade-in starting from captured level: %.2f", start_ratio);
+    if (!out_p && interrupted_ratio && *interrupted_ratio > 0.0)
+      debug_log ("[FADE] fade-in starting from captured level: %.2f", *interrupted_ratio);
     while ((now = double_time()) < end_time)
       {
         double ratio = (end_time - now) / seconds;
         if (!out_p)
           {
-            /* For fade-in, adjust to start from start_ratio if provided */
+            /* For fade-in, adjust to start from interrupted_ratio if provided */
             ratio = 1-ratio;
-            if (start_ratio >= 0.0)
-              ratio = start_ratio + (1.0 - start_ratio) * ratio;
+            if (interrupted_ratio && *interrupted_ratio > 0.0)
+              ratio = *interrupted_ratio + (1.0 - *interrupted_ratio) * ratio;
           }
 
         log_fade_progress (ratio, out_p, &last_logged_percent, dpy, NULL, 0);
+        /* Continuously update interrupted_ratio during fade-out so it's current if interrupted */
+        if (out_p && from_desktop_p && interrupted_ratio)
+          *interrupted_ratio = ratio;
+
 
         /* For each screen, compute the current value of each color...
          */
@@ -1493,7 +1678,7 @@ static void randr_whack_gamma (Display *dpy, int screen,
 static int
 randr_gamma_fade (XtAppContext app, Display *dpy,
                    Window *saver_windows, int nwindows,
-                   double seconds, Bool out_p, Bool from_desktop_p, double *interrupted_ratio, double start_ratio)
+                   double seconds, Bool out_p, Bool from_desktop_p, double *interrupted_ratio)
 {
   int xsc = ScreenCount (dpy);
   int nscreens = 0;
@@ -1551,21 +1736,201 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
                          rroi->ncrtc ? rroi->crtcs[0] : 0);
 
           info[j].crtc = crtc;
-          info[j].gamma = XRRGetCrtcGamma (dpy, crtc);
+          info[j].output = res->outputs[k];
+          info[j].output_name = strdup (rroi->name);
+
+          /* Get the current gamma ramp.
+
+             IMPORTANT: For fade-out, this is the original gamma ramp (at gamma=1.0).
+             For fade-in after interruption, this is the interrupted gamma ramp (at e.g., gamma=0.76).
+             For fade-in from black, this is the black gamma ramp (at gamma=0.0).
+
+             We need to preserve the "original" gamma ramp (at gamma=1.0) for brightness calculations.
+             For fade-in after interruption, we'll need to "restore" the original by scaling the
+             interrupted gamma ramp back to 1.0, or we can calculate brightness assuming the original
+             was at 1.0.
+             */
+          XRRCrtcGamma *current_gamma = XRRGetCrtcGamma (dpy, crtc);
 
           /* If we can't get gamma for this CRTC, gamma isn't supported */
-          if (!info[j].gamma || !crtc)
+          if (!current_gamma || !crtc)
             {
               debug_log ("[FADE] RANDR gamma not supported (XRRGetCrtcGamma returned NULL for crtc %lu)",
                         (unsigned long) crtc);
+              free (info[j].output_name);
               XRRFreeOutputInfo (rroi);
               XRRFreeScreenResources (res);
               goto FAIL;
             }
 
-          //if (verbose_p > 1)
-            debug_log ("[FADE] captured original gamma for screen %d (crtc=%lu, size=%d, first_red=%d, first_green=%d, first_blue=%d)",
-                      j, (unsigned long) crtc, info[j].gamma->size,
+          /* For fade-in after interruption, we need to restore the original gamma ramp (at 1.0).
+             The current gamma ramp is at the interrupted level. We can estimate the original by
+             scaling the current ramp up by 1.0/start_ratio. However, a simpler approach is to
+             calculate brightness from the current ramp and then scale it, or assume the original
+             brightness was 1.0.
+
+             For now, we'll store the current gamma ramp and handle the brightness calculation
+             specially for fade-in after interruption.
+             */
+          if (!out_p && interrupted_ratio && *interrupted_ratio > 0.0)
+            {
+              /* Fade-in after interruption: current gamma is at interrupted level.
+                 We need to "restore" it to the original (gamma=1.0) by scaling up.
+                 Create a new gamma ramp by dividing the current ramp by interrupted_ratio. */
+              double start_ratio = *interrupted_ratio;
+              info[j].gamma = XRRAllocGamma (current_gamma->size);
+              for (int i = 0; i < current_gamma->size; i++)
+                {
+                  info[j].gamma->red[i] = (unsigned short)(current_gamma->red[i] / start_ratio);
+                  info[j].gamma->green[i] = (unsigned short)(current_gamma->green[i] / start_ratio);
+                  info[j].gamma->blue[i] = (unsigned short)(current_gamma->blue[i] / start_ratio);
+                  /* Clamp to max value */
+                  if (info[j].gamma->red[i] > 65535) info[j].gamma->red[i] = 65535;
+                  if (info[j].gamma->green[i] > 65535) info[j].gamma->green[i] = 65535;
+                  if (info[j].gamma->blue[i] > 65535) info[j].gamma->blue[i] = 65535;
+                }
+              info[j].gamma->size = current_gamma->size;
+              XRRFreeGamma (current_gamma);
+              debug_log ("[FADE] fade-in after interruption: restored original gamma ramp for %s (scaled from interrupted level %.2f)",
+                        info[j].output_name, start_ratio);
+            }
+          else
+            {
+              /* Fade-out or fade-in from black: use the current gamma ramp as-is */
+              info[j].gamma = current_gamma;
+            }
+
+          /* Query and capture original brightness.
+
+             At fade-out start: gamma is at 1.0 (full brightness), so we query the current brightness
+             which represents the original brightness before fade-out began.
+
+             At fade-in start after interrupted fade-out: gamma is at the interrupted level (e.g., 0.76),
+             but we need the original brightness (at gamma=1.0). Since brightness is calculated from
+             the gamma ramp, and we have the original gamma ramp stored in info[j].gamma (captured at
+             fade-out start, representing gamma=1.0), we calculate brightness from that original ramp.
+
+             At fade-in start from black (fade-out completed): gamma is at 0.0, so we query current
+             brightness (which should be 0.0 or very low).
+             */
+          info[j].original_brightness = -1.0;  /* invalid until queried */
+          info[j].current_brightness = -1.0;   /* invalid until queried */
+
+          if (!out_p && interrupted_ratio && *interrupted_ratio > 0.0)
+            {
+              /* Fade-in after interrupted fade-out:
+                 - original_brightness = brightness at gamma=1.0 (START value, before fade-out began)
+                 - current_brightness = brightness at interrupted gamma level (END value, at interruption)
+
+                 The original gamma ramp (info[j].gamma) was captured at fade-out start and represents
+                 gamma=1.0. We calculate brightness from that original ramp to get the original brightness.
+                 We also query the current brightness to track the interrupted level.
+                 */
+              double start_ratio = *interrupted_ratio;
+
+              /* Calculate original brightness from the original gamma ramp (gamma=1.0) */
+              XRRCrtcGamma *original_gamma = info[j].gamma;
+              if (original_gamma && original_gamma->size > 0)
+                {
+                  /* Use the same algorithm as query_brightness, but on the original gamma ramp */
+                  int last_red = find_last_non_clamped (original_gamma->red, original_gamma->size);
+                  int last_green = find_last_non_clamped (original_gamma->green, original_gamma->size);
+                  int last_blue = find_last_non_clamped (original_gamma->blue, original_gamma->size);
+                  CARD16 *best_array = original_gamma->red;
+                  int last_best = last_red;
+
+                  if (last_green > last_best)
+                    {
+                      last_best = last_green;
+                      best_array = original_gamma->green;
+                    }
+                  if (last_blue > last_best)
+                    {
+                      last_best = last_blue;
+                      best_array = original_gamma->blue;
+                    }
+                  if (last_best == 0)
+                    last_best = 1;
+
+                  int middle = last_best / 2;
+                  double i1 = (double)(middle + 1) / original_gamma->size;
+                  double v1 = (double)(best_array[middle]) / 65535.0;
+                  double i2 = (double)(last_best + 1) / original_gamma->size;
+                  double v2 = (double)(best_array[last_best]) / 65535.0;
+
+                  if (v2 < 0.0001)
+                    {
+                      info[j].original_brightness = 0.0;
+                    }
+                  else
+                    {
+                      double log_v1 = log (v1);
+                      double log_v2 = log (v2);
+                      double log_i1 = log (i1);
+                      double log_i2 = log (i2);
+                      double gamma_val = (log_v1 - log_v2) / (log_i1 - log_i2);
+                      info[j].original_brightness = exp (log_v2 - gamma_val * log_i2);
+                    }
+
+                  debug_log ("[FADE] fade-in after interruption: calculated original brightness from gamma ramp: %.3f for %s",
+                            info[j].original_brightness, info[j].output_name);
+                }
+              else
+                {
+                  /* Fallback: assume original brightness is 1.0 (full brightness at gamma=1.0) */
+                  info[j].original_brightness = 1.0;
+                  debug_log ("[FADE] fade-in after interruption: using default brightness 1.0 for %s (could not calculate from gamma ramp)",
+                            info[j].output_name);
+                }
+
+              /* Query current brightness (the interrupted level) */
+              double current_queried = query_brightness (dpy, info[j].output);
+              if (current_queried >= 0.0)
+                {
+                  info[j].current_brightness = current_queried;
+                  debug_log ("[FADE] fade-in after interruption: current (interrupted) brightness for %s: %.3f",
+                            info[j].output_name, info[j].current_brightness);
+                }
+              else
+                {
+                  /* If we can't query, use interrupted_ratio as approximation */
+                  info[j].current_brightness = start_ratio;
+                  debug_log ("[FADE] fade-in after interruption: using interrupted_ratio %.3f as current brightness for %s (query failed)",
+                            start_ratio, info[j].output_name);
+                }
+            }
+          else
+            {
+              /* Fade-out (always starts from non-black) or fade-in from black (fade-out completed):
+                 Query the current brightness, which represents the brightness at the current gamma level.
+
+                 For fade-out: current gamma is 1.0, so this is the original brightness.
+                 For fade-in from black: current gamma is 0.0, so this should be 0.0 or very low.
+                 */
+              double queried_brightness = query_brightness (dpy, info[j].output);
+              if (queried_brightness >= 0.0)
+                {
+                  info[j].original_brightness = queried_brightness;
+                  info[j].current_brightness = queried_brightness;
+                  debug_log ("[FADE] captured original brightness for %s: %.3f",
+                            info[j].output_name, info[j].original_brightness);
+                }
+              else
+                {
+                  debug_log ("[FADE] failed to query brightness for %s (setting to invalid -1.0)",
+                            info[j].output_name);
+                }
+            }
+
+           if (info[j].original_brightness >= 0.0)
+            debug_log ("[FADE] captured original gamma for screen %d (crtc=%lu, output=%s, brightness=%.2f, size=%d, first_red=%d, first_green=%d, first_blue=%d)",
+                      j, (unsigned long) crtc, info[j].output_name, info[j].original_brightness,
+                      info[j].gamma->size,
+                      info[j].gamma->red[0], info[j].gamma->green[0], info[j].gamma->blue[0]);
+          else
+            debug_log ("[FADE] captured original gamma for screen %d (crtc=%lu, output=%s, brightness=invalid, size=%d, first_red=%d, first_green=%d, first_blue=%d)",
+                      j, (unsigned long) crtc, info[j].output_name,
+                      info[j].gamma->size,
                       info[j].gamma->red[0], info[j].gamma->green[0], info[j].gamma->blue[0]);
 
           /* #### is this test sufficient? */
@@ -1596,14 +1961,14 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
     }
 
   /* If we're fading in (from black), then first set gamma to the start level.
-     If start_ratio is provided (fade-out was interrupted), start from that level.
+     If interrupted_ratio > 0.0 (fade-out was interrupted), start from that level.
      Otherwise, start from 0.0 (fully black).
   */
   if (!out_p)
     {
-      double initial_ratio = (start_ratio >= 0.0) ? start_ratio : 0.0;
-      if (start_ratio >= 0.0)
-        debug_log ("[FADE] fade-in: setting initial gamma to interrupted level %.2f (not 0.0)", start_ratio);
+      double initial_ratio = (interrupted_ratio && *interrupted_ratio > 0.0) ? *interrupted_ratio : 0.0;
+      if (interrupted_ratio && *interrupted_ratio > 0.0)
+        debug_log ("[FADE] fade-in: setting initial gamma to interrupted level %.2f (not 0.0)", *interrupted_ratio);
       else
         debug_log ("[FADE] fade-in: setting initial gamma to 0.0 (fade-out completed)");
       for (screen = 0; screen < nscreens; screen++)
@@ -1625,8 +1990,9 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
     int frames = 0;
     int last_logged_percent = -1;
     double max = 1/60.0;  /* max FPS */
-    if (!out_p && start_ratio >= 0.0)
-      debug_log ("[FADE] fade-in starting from captured level: %.2f", start_ratio);
+    if (!out_p && interrupted_ratio && *interrupted_ratio > 0.0)
+      debug_log ("[FADE] fade-in starting from captured level: %.2f", *interrupted_ratio);
+
     while ((now = double_time()) < end_time)
       {
         double ratio = (end_time - now) / seconds;
@@ -1634,11 +2000,14 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
           {
             /* For fade-in, adjust to start from start_ratio if provided */
             ratio = 1-ratio;
-            if (start_ratio >= 0.0)
-              ratio = start_ratio + (1.0 - start_ratio) * ratio;
+            if (interrupted_ratio && *interrupted_ratio > 0.0)
+              ratio = *interrupted_ratio + (1.0 - *interrupted_ratio) * ratio;
           }
 
         log_fade_progress (ratio, out_p, &last_logged_percent, dpy, info, nscreens);
+        /* Continuously update interrupted_ratio during fade-out so it's current if interrupted */
+        if (out_p && from_desktop_p && interrupted_ratio)
+          *interrupted_ratio = ratio;
 
         for (screen = 0; screen < nscreens; screen++)
           {
@@ -1646,6 +2015,14 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
               continue;
 
             randr_whack_gamma (dpy, screen, &info[screen], ratio);
+
+            /* Update tracked brightness after setting gamma (brightness is calculated from gamma) */
+            if (info[screen].output)
+              {
+                double calculated_brightness = query_brightness (dpy, info[screen].output);
+                if (calculated_brightness >= 0.0)
+                  info[screen].current_brightness = calculated_brightness;
+              }
           }
 
         if (error_handler_hit_p)
@@ -1695,13 +2072,80 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
   /* #### That comment was about XF86, not verified with randr. */
   usleep(100000);  /* 1/10th second */
 
-  /* If fade-out was interrupted, don't restore gamma - preserve the interrupted fade level */
-  if (status != 1)
+  /* For fade-in, always restore gamma to 1.0 (full brightness).
+     For fade-out, only restore if not interrupted (preserve interrupted fade level). */
+  if (!out_p)
     {
+      /* Fade-in: always restore to full brightness */
+      debug_log ("[FADE] fade-in completed: restoring gamma to 1.0 (full brightness)");
+      for (screen = 0; screen < nscreens; screen++)
+        {
+          if (info[screen].enabled_p)
+            {
+              debug_log ("[FADE] fade-in: setting gamma to 1.0 for %s (original brightness was %.3f)",
+                        info[screen].output_name ? info[screen].output_name : "unknown",
+                        info[screen].original_brightness >= 0.0 ? info[screen].original_brightness : -1.0);
+              randr_whack_gamma (dpy, screen, &info[screen], 1.0);
+            }
+        }
+      XSync(dpy, False);
+
+      /* Query gamma after setting to verify it's actually 1.0 */
+      for (screen = 0; screen < nscreens; screen++)
+        {
+          if (info[screen].enabled_p)
+            {
+              double verify_gamma = query_actual_gamma_ratio (dpy, &info[screen]);
+              debug_log ("[FADE] fade-in: after setting gamma to 1.0, queried gamma for %s is %.3f",
+                        info[screen].output_name ? info[screen].output_name : "unknown", verify_gamma);
+            }
+        }
+
+      /* Restore brightness to original value (not necessarily 1.0) for all outputs using xrandr command */
+      for (screen = 0; screen < nscreens; screen++)
+        {
+          if (info[screen].enabled_p && info[screen].output_name)
+            {
+              /* Restore to original brightness if we captured it, otherwise use 1.0 */
+              double target_brightness = (info[screen].original_brightness >= 0.0)
+                                        ? info[screen].original_brightness
+                                        : 1.0;
+              int ret = set_brightness_via_xrandr (info[screen].output_name, target_brightness);
+              if (ret == 0)
+                {
+                  info[screen].current_brightness = target_brightness;
+                  if (info[screen].original_brightness >= 0.0)
+                    debug_log ("[FADE] fade-in: restored brightness to %.3f (original) for output %s",
+                              target_brightness, info[screen].output_name);
+                  else
+                    debug_log ("[FADE] fade-in: restored brightness to 1.0 (default, original was invalid) for output %s",
+                              info[screen].output_name);
+                }
+              else
+                {
+                  debug_log ("[FADE] fade-in: failed to restore brightness for output %s (xrandr returned %d)", info[screen].output_name, ret);
+                }
+            }
+        }
+      /* Verify gamma was restored by querying actual value */
+      for (screen = 0; screen < nscreens; screen++)
+        {
+          if (info[screen].enabled_p)
+            {
+              double actual = query_actual_gamma_ratio (dpy, &info[screen]);
+              if (actual >= 0.0)
+                debug_log ("[FADE] fade-in: verified gamma restored to %.2f for screen %d", actual, screen);
+            }
+        }
+    }
+  else if (status != 1)
+    {
+      /* Fade-out completed: restore to full brightness */
       for (screen = 0; screen < nscreens; screen++)
         randr_whack_gamma (dpy, screen, &info[screen], 1.0);
       XSync(dpy, False);
     }
+  /* else: fade-out was interrupted, preserve the interrupted fade level */
 
  FAIL:
   if (info)
@@ -1709,6 +2153,7 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
       for (screen = 0; screen < nscreens; screen++)
         {
           if (info[screen].gamma) XRRFreeGamma (info[screen].gamma);
+          if (info[screen].output_name) free (info[screen].output_name);
         }
       free(info);
     }
@@ -2001,7 +2446,7 @@ static int
 xshm_fade (XtAppContext app, Display *dpy,
            Window *saver_windows, int nwindows, double seconds,
            Bool out_p, Bool from_desktop_p, fade_state *state,
-           double *interrupted_ratio, double start_ratio)
+           double *interrupted_ratio)
 {
   int screen;
   int status = -1;
@@ -2248,20 +2693,24 @@ xshm_fade (XtAppContext app, Display *dpy,
     int frames = 0;
     int last_logged_percent = -1;
     double max = 1/60.0;  /* max FPS */
-    if (!out_p && start_ratio >= 0.0)
-      debug_log ("[FADE] fade-in starting from captured level: %.2f", start_ratio);
+    if (!out_p && interrupted_ratio && *interrupted_ratio > 0.0)
+      debug_log ("[FADE] fade-in starting from captured level: %.2f", *interrupted_ratio);
     while ((now = double_time()) < end_time)
       {
         double ratio = (end_time - now) / seconds;
         if (!out_p)
           {
-            /* For fade-in, adjust to start from start_ratio if provided */
+            /* For fade-in, adjust to start from interrupted_ratio if provided */
             ratio = 1-ratio;
-            if (start_ratio >= 0.0)
-              ratio = start_ratio + (1.0 - start_ratio) * ratio;
+            if (interrupted_ratio && *interrupted_ratio > 0.0)
+              ratio = *interrupted_ratio + (1.0 - *interrupted_ratio) * ratio;
           }
 
         log_fade_progress (ratio, out_p, &last_logged_percent, dpy, NULL, 0);
+        /* Continuously update interrupted_ratio during fade-out so it's current if interrupted */
+        if (out_p && from_desktop_p && interrupted_ratio)
+          *interrupted_ratio = ratio;
+
 
         for (screen = 0; screen < nwindows; screen++)
 # ifdef USE_GL
