@@ -213,9 +213,7 @@ nice_process (int nice_level)
       perror (buf);
     }
 #else
-  fprintf (stderr,
-	   "%s: don't know how to change process priority on this system\n",
-	   blurb());
+  DL(0, "don't know how to change process priority on this system");
 
 #endif
 }
