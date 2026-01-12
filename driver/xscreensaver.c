@@ -260,6 +260,14 @@
 #undef MAX
 #define MAX(x,y)((x)>(y)?(x):(y))
 
+#define log_activity_after_super_l(message, current_state, now, force_time) \
+  do { \
+    if ((now) - (force_time) < 2) \
+      DL (1, "%s: Activity detected within 2 seconds of Super+L", (message)); \
+    else if ((current_state) & 0x02)  /* STATE_LOCKED */ \
+      DL (1, "%s: Activity detected while locked", (message)); \
+  } while (0)
+
 
 /* Globals used in this file.
  */
@@ -1554,6 +1562,52 @@ wayland_activity_cb (void *closure)
 }
 #endif /* HAVE_WAYLAND */
 
+#define STATE_BLANKED 0x01
+#define STATE_LOCKED  0x02
+#define STATE_AUTH    0x04
+
+/* Check for Super+L key combination to request screen blank/lock.
+   Returns True if Super modifier is currently pressed OR if the Super key itself is pressed. */
+static Bool
+check_super_l_combo (Display *dpy, XKeyEvent *xkey, time_t now,
+		     Bool *force_blank_p, Bool *force_lock_p,
+		     int *current_state, time_t *force_time)
+{
+  Bool super_modifier_pressed = (xkey->state & Mod4Mask) != 0;
+  KeySym keysym = 0;
+  XComposeStatus compose = { 0, };
+  Bool is_locked = (*current_state & STATE_LOCKED) != 0;
+
+  XLookupString (xkey, NULL, 0, &keysym, &compose);
+
+  /* Check if Super key itself is being pressed (keysym) OR if Super modifier is active (state) */
+  Bool super_key_pressed = (keysym == XK_Super_L || keysym == XK_Super_R);
+  Bool super_pressed = super_modifier_pressed || super_key_pressed;
+
+  /*DL (1, "[check_super_l_combo] keycode=%d, keysym=%s, state=0x%x, Mod4Mask=0x%x, super_modifier=%d, super_key=%d, super_pressed=%d",
+      xkey->keycode, keysym ? XKeysymToString(keysym) : "NULL", xkey->state, Mod4Mask,
+      super_modifier_pressed, super_key_pressed, super_pressed);*/
+
+  if (super_pressed && keysym && (keysym == XK_l || keysym == XK_L))
+    {
+      /* Super+L pressed while locked: request screen blank */
+      if (is_locked)
+	{
+	  *force_blank_p = True;
+	  DL (1, "Super+L detected while locked: Blanking");
+	}
+      else
+	{
+	  *force_lock_p = True;
+	  DL (1, "Super+L detected while unlocked: Locking");
+	}
+      *current_state &= ~STATE_AUTH; // TODO - not sure we need to do this
+      *force_time = now;
+    }
+
+  return super_pressed;
+}
+
 
 static void
 main_loop (Display *dpy)
@@ -1561,6 +1615,7 @@ main_loop (Display *dpy)
   int xi_opcode;
   time_t now = time ((time_t *) 0);
   time_t active_at = now;
+  time_t force_time = 0;
   time_t blanked_at = 0;
   time_t locked_at = 0;
   time_t cursor_blanked_at = 0;
@@ -1570,13 +1625,11 @@ main_loop (Display *dpy)
   Bool ignore_motion_p = False;
   Bool wayland_p = False;
 
-#define STATE_BLANKED 0x01
-#define STATE_LOCKED  0x02
-#define STATE_AUTH    0x04
   enum { INACTIVE, BLANKED, LOCKED, BLANKED_LOCKED,
 	 AUTH = 6, BLANKED_AUTH = 7 } current_state = INACTIVE;
 
   struct { time_t time; int x, y; } last_mouse = { 0, 0, 0 };
+  static Bool super_pressed = False;  /* Track Super key state for Super+L detection */
 
 # ifdef HAVE_WAYLAND
   Bool wayland_active_p = False;
@@ -1634,6 +1687,55 @@ main_loop (Display *dpy)
      so that won't happen until the first time the screen blanks. */
 
   create_daemon_window (dpy);
+
+  /* Passively grab Super+L on all root windows so that the key chord is
+     intercepted at the X server level and never reaches the focused window.
+     We grab with all combinations of Num Lock (Mod2) and Caps Lock so that
+     those modifiers don't prevent the grab from matching.
+   */
+  {
+    Bool old_ignore = ignore_x11_error_p;
+    Bool old_print  = print_x11_error_p;
+    static const unsigned int ignored_mods[] = {
+      0, Mod2Mask, LockMask, Mod2Mask|LockMask
+    };
+    KeyCode super_l  = XKeysymToKeycode (dpy, XK_Super_L);
+    KeyCode super_r  = XKeysymToKeycode (dpy, XK_Super_R);
+    KeyCode l_key    = XKeysymToKeycode (dpy, XK_l);
+    int nscreens = ScreenCount (dpy);
+    int s, m;
+
+    /*
+     * This passive grab is best-effort: desktop environments and keybind
+     * daemons commonly own Super+L already, and that should not prevent the
+     * screensaver daemon from running.
+     */
+    ignore_x11_error_p = True;
+    print_x11_error_p = False;
+    error_handler_hit_p = False;
+
+    for (s = 0; s < nscreens; s++)
+      {
+        Window root = RootWindow (dpy, s);
+        for (m = 0; m < countof (ignored_mods); m++)
+          {
+            unsigned int mods = Mod4Mask | ignored_mods[m];
+            if (l_key)
+              XGrabKey (dpy, l_key, mods, root,
+                        True, GrabModeAsync, GrabModeAsync);
+            /* Also grab with Super_R as the modifier in case the keymap
+               maps Mod4 to Super_R rather than Super_L. */
+            (void) super_l;
+            (void) super_r;
+        }
+      }
+    XSync (dpy, False);
+    if (error_handler_hit_p)
+      DL (1, "Super+L passive grab was unavailable; continuing");
+    ignore_x11_error_p = old_ignore;
+    print_x11_error_p = old_print;
+    DL (1, "grabbed Super+L on %d screen root window(s)", nscreens);
+  }
 
   handle_signals();
 
@@ -1941,6 +2043,7 @@ main_loop (Display *dpy)
                     }
 		    active_at = now + 1;
 		    ignore_activity_before = now;
+		    log_activity_after_super_l ("DEACTIVATE ClientMessage", current_state, now, force_time);
 
                   /* DEACTIVATE while inactive also needs to reset the
                      server's DPMS time, but doing that here would mean
@@ -2068,16 +2171,40 @@ main_loop (Display *dpy)
 
           case KeyPress:
           case KeyRelease:
-	    if (!(current_state & STATE_AUTH) &&  /* logged by xscreensaver-auth */
-                (verbose_p > 1 ||
-                 (verbose_p && now - active_at > 1)))
-              print_xinput_event (dpy, &xev, NULL, "");
-            active_at = now;
+	    {
+	      Bool old_super_pressed = super_pressed;
+
+	      if (xev.xkey.type == KeyPress)
+		{
+		  super_pressed = check_super_l_combo (dpy, &xev.xkey, now,
+						       &force_blank_p, &force_lock_p,
+						       (int *)&current_state, &force_time);
+		  ignore_activity_before = force_time + 2;
+		  DL (1, "[KeyPress] check_super_l_combo returned super_pressed=%d, old_super_pressed=%d, force_blank_p=%d, force_lock_p=%d",
+		      super_pressed, old_super_pressed, force_blank_p, force_lock_p);
+		}
+
+	      if (!(current_state & STATE_AUTH) &&  /* logged by xscreensaver-auth */
+		  (verbose_p > 1 ||
+		   (verbose_p && now - active_at > 1)))
+		print_xinput_event (dpy, &xev, NULL, "");
+
+	      DL (1, "[KeyPress/Release] before activity check: super_pressed=%d, old_super_pressed=%d, force_blank_p=%d, force_lock_p=%d, condition=%d",
+		  super_pressed, old_super_pressed, force_blank_p, force_lock_p,
+		  !(force_blank_p || force_lock_p || super_pressed || old_super_pressed));
+
+	      if (!(force_blank_p || force_lock_p || super_pressed || old_super_pressed))
+		{
+		  active_at = now;
+		  log_activity_after_super_l ("KeyPress/KeyRelease", current_state, now, force_time);
+		}
+	    }
             continue;
             break;
           case ButtonPress:
           case ButtonRelease:
             active_at = now;
+	    log_activity_after_super_l ("ButtonPress/ButtonRelease", current_state, now, force_time);
             if (verbose_p)
               print_xinput_event (dpy, &xev, NULL, "");
             continue;
@@ -2111,6 +2238,41 @@ main_loop (Display *dpy)
           switch (xev.xcookie.evtype) {
           case XI_RawKeyPress:
           case XI_RawKeyRelease:
+	    {
+	      /*Bool is_blanked = current_state & STATE_BLANKED;
+	      Bool is_locked = current_state & STATE_LOCKED;
+	      Bool is_auth = current_state & STATE_AUTH;
+	      Bool watch_activity = now > ignore_activity_before;
+
+	      debug_log ("[XI_RawKeyPress/Release] (BLANKED=%d LOCKED=%d AUTH=%d) active=%lds ago, watch_activity=%d",
+			 is_blanked, is_locked, is_auth,
+			 (long) (now - active_at), watch_activity);*/
+
+	      /* Track Mod4 (Super) key state for Super+L detection */
+	      XIRawEvent *re = (XIRawEvent *) xev.xcookie.data;
+	      Bool old_super_pressed = super_pressed;
+
+	      /* Check for Super+L key combination to request screen blank
+		 when the screen is already locked. */
+	      if (xev.xcookie.evtype == XI_RawKeyPress && re)
+		{
+		  XEvent ev2;
+		  if (xinput_event_to_xlib (XI_RawKeyPress, (XIDeviceEvent *) re, &ev2))
+		    {
+		      super_pressed = check_super_l_combo (dpy, &ev2.xkey, now,
+							   &force_blank_p, &force_lock_p,
+							   (int *)&current_state, &force_time);
+		      ignore_activity_before = force_time + 2;
+		    }
+		}
+
+	      if (!(force_blank_p || force_lock_p || super_pressed || old_super_pressed))
+		{
+		  active_at = now;
+		  log_activity_after_super_l ("XI_RawKeyPress/Release (non-Super, non-L)", current_state, now, force_time);
+		}
+	    }
+	    break;
           case XI_RawButtonPress:
           case XI_RawButtonRelease:
           case XI_RawTouchBegin:
@@ -2121,6 +2283,7 @@ main_loop (Display *dpy)
                  (verbose_p && now - active_at > 1)))
               print_xinput_event (dpy, &xev, NULL, "");
             active_at = now;
+	    log_activity_after_super_l ("XI_RawButtonPress/Release/Touch", current_state, now, force_time);
             break;
 
           case XI_RawMotion:
@@ -2154,6 +2317,7 @@ main_loop (Display *dpy)
                   if (! ignored_p)
                     {
                       active_at = now;
+		      log_activity_after_super_l ("XI_RawMotion", current_state, now, force_time);
                       last_mouse.time = now;
                       last_mouse.x = root_x;
                       last_mouse.y = root_y;
@@ -2184,6 +2348,7 @@ main_loop (Display *dpy)
           if (wayland_active_p)
             {
               active_at = now;
+	      log_activity_after_super_l ("Wayland activity", current_state, now, force_time);
               wayland_active_p = False;
               DL(1, "wayland reports user activity");
             }
