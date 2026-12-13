@@ -1,0 +1,27 @@
+# Observed Bugs
+
+These findings were identified during the history review. They are documentation only; the source files must remain unchanged during this rearrangement exercise.
+
+## 1. Matrix debug browser positioning uses undefined geometry variables
+
+File: `matrix_debug.sh`, browser positioning block around lines 117–175.
+
+The script assigns `indow_height` instead of `window_height`, but both `xdotool windowsize` and `wmctrl` subsequently use `window_height`. It also uses `left_x` in both positioning commands without defining it in the inspected function. Consequently, browser positioning can receive empty or invalid geometry values. The issue belongs to the matrix-debug window-positioning work, not to the later browser-title detection fixups.
+
+## 2. Newly started web server is terminated after opening the browser
+
+File: `build_web.sh`, `start_web_server`, around lines 163–180.
+
+After successfully starting the Python HTTP server and opening the browser, the script sleeps for two seconds and kills `SERVER_PID`. This defeats the original background-server behavior: the browser can lose access to the page shortly after launch. The behavior belongs to the original web-server lifecycle implementation (`c66e1072518f58db67a8713d05144bee639e2d2d`), and the later change should be attached to that owner rather than to the unrelated HexTrail commit named in its subject.
+
+## 3. Web-server port detection assumes `lsof` is installed
+
+File: `build_web.sh`, port scan around lines 115–121.
+
+The port scan uses `lsof -nP -iTCP:... -sTCP:LISTEN` without first checking whether `lsof` exists. If it is unavailable, the command failure is interpreted as an unused port, even when another process is listening. The later startup can then fail to bind. This was introduced by the listener-detection change in `e8658852fa40dfbcb912d8410d396aa89194baee`.
+
+## 4. Unconditional `sys/file.h` include reduces portability
+
+File: `driver/blurb.c`, include block near the beginning of the file.
+
+The include of `<sys/file.h>` is unconditional, although the surrounding comment explicitly discusses systems where the header may not exist and the codebase has feature checks for optional system headers. On platforms without this header, compilation can fail before the `LOCK_EX` conditional can help. This was observed in the logging fixup `b8b63280f9bbc44a1b38041724b7a11938bb6fed`.
