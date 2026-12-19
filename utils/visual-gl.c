@@ -148,7 +148,7 @@ get_gl_visual (Screen *screen)
     }
 
   if (!v)
-    fprintf (stderr, "%s: %d: EGL: no X11 visual 0x%x\n", blurb(),
+    fprintf (stderr, "%s: %d: EGL: no X11 visual 0x%x\n", blurb(), 
              screen_number (screen), vid);
 
 # else  /* !HAVE_EGL -- GLX */
@@ -951,7 +951,7 @@ GLXContext openGL_context_for_window (Screen *screen, Window window)
   if (!glx_context)
     {
       fprintf(stderr, "%s: %d: couldn't create GL context for visual 0x%x.\n",
-          blurb(), screen_number (screen),
+	      blurb(), screen_number (screen),
               (unsigned int) XVisualIDFromVisual (visual));
       exit(1);
     }

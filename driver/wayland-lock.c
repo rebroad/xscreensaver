@@ -5,7 +5,7 @@
  * the above copyright notice appear in all copies and that both that
  * copyright notice and this permission notice appear in supporting
  * documentation.  No representations are made about the suitability of this
- * software for any purpose.  It is provided "as is" without express or
+ * software for any purpose.  It is provided "as is" without express or 
  * implied warranty.
  *
  * Locking the screen via the "ext-session-lock-v1" protocol:
@@ -217,12 +217,12 @@ handle_global (void *data, struct wl_registry *reg,
   if (!strcmp (iface, wl_output_interface.name))
     {
       static const struct wl_output_listener wl_listener = {
-    .name        = wl_handle_name,
-    .geometry    = wl_handle_geometry,
-    .mode        = wl_handle_mode,
-    .scale       = wl_handle_scale,
-    .description = wl_handle_description,
-    .done        = wl_handle_done,
+	.name        = wl_handle_name,
+	.geometry    = wl_handle_geometry,
+	.mode        = wl_handle_mode,
+	.scale       = wl_handle_scale,
+	.description = wl_handle_description,
+	.done        = wl_handle_done,
       };
 
       lock_output *out = (lock_output *) calloc (sizeof (*out), 1);

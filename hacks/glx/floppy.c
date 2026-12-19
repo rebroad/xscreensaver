@@ -12,14 +12,14 @@
  */
 
 #define DEFAULTS	"*delay:	      20000       \n" \
-            "*showFPS:            False       \n" \
-            "*wireframe:          False       \n" \
-            "*caseColor:          #CCCC00"   "\n" \
-            "*diskColor:          #222222"   "\n" \
-            "*doorColor:          #BBBBEE"   "\n" \
-            "*spindleColor:       #BBBBEE"   "\n" \
-            "*tabColor:           #888888"   "\n" \
-            "*springColor:        #CCCCCC"   "\n" \
+			"*showFPS:            False       \n" \
+			"*wireframe:          False       \n" \
+			"*caseColor:          #CCCC00"   "\n" \
+			"*diskColor:          #222222"   "\n" \
+			"*doorColor:          #BBBBEE"   "\n" \
+			"*spindleColor:       #BBBBEE"   "\n" \
+ 			"*tabColor:           #888888"   "\n" \
+			"*springColor:        #CCCCCC"   "\n" \
 
 # define release_floppy 0
 

@@ -701,7 +701,7 @@ public class jwxyz
 
             /* Maybe we need to do something like this now?
                I can't figure out where requestPermissions.launch is
-               defined. None of the "androidx" packages seem to be
+               defined. None of the "androidx" packages seem to be 
                available even if "android.useAndroidX=true" is in
                gradle.properties.
                https://developer.android.com/about/versions/14/changes/partial-photo-video-access

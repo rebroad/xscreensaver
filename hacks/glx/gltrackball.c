@@ -192,7 +192,7 @@ gltrackball_inertia (trackball_state *ts)
       (ts->ddx != 0 ||
        ts->ddy != 0))
     {
-      gltrackball_track_1 (ts,
+      gltrackball_track_1 (ts, 
                            ts->x + ts->dx,
                            ts->y + ts->dy,
                            ts->ow, ts->oh,

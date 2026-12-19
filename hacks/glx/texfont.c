@@ -1229,7 +1229,7 @@ print_texture_label (Display *dpy,
       text_p  = glIsEnabled (GL_TEXTURE_GEN_T);
       fog_p   = glIsEnabled (GL_FOG);
 
-      /* I guess these have to be earlier than our call to
+      /* I guess these have to be earlier than our call to 
          enable_texture_string_parameters ? */
       glDisable (GL_TEXTURE_GEN_S);
       glDisable (GL_TEXTURE_GEN_T);

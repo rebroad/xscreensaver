@@ -2045,11 +2045,11 @@ jwzgles_glEnd (void)
          disabled!)  then enabling GL_TEXTURE_COORD_ARRAY implicitly turns on
          texturing.  So if we don't want textures, GL_TEXTURE_COORD_ARRAY has
          to be disabled before calling glDrawArrays.
-
+    
          The *hack* I have implemented for this is to omit
          GL_TEXTURE_COORD_ARRAY unless GL_TEXTURE_2D was enabled at the time
          that glEndList() was called.
-
+    
          So callers who want texture coordinates to be respected have to
          enable GL_TEXTURE_2D before calling glBegin while recording a list.
          This is, again, wrong and awful.
@@ -2522,16 +2522,16 @@ dump_array_data (draw_array *A, int count,
     {
       Log ("jwzgles:     %s %s %d %s %2d, %4d = %5d   bind %d @ %lu",
            action, name,
-           A->size, mode_desc(A->type), A->stride,
+           A->size, mode_desc(A->type), A->stride, 
            count, bytes, A->binding, (unsigned long) A->data);
     }
   else
     {
       Assert (bytes == A->bytes, "array data corrupted");
       char buf[200];
-      sprintf (buf, "jwzgles:     %s %s %d %s %2d, %4d = %5d @ %lX",
+      sprintf (buf, "jwzgles:     %s %s %d %s %2d, %4d = %5d @ %lX", 
            action, name,
-           A->size, mode_desc(A->type), A->stride,
+           A->size, mode_desc(A->type), A->stride, 
            count, bytes, (unsigned long) A->data);
       if (old)
         sprintf (buf + strlen(buf), " / %lX", (unsigned long) old);

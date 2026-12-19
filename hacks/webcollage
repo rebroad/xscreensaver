@@ -144,7 +144,7 @@ my @search_methods = (
                      #  4, "googlephotos",  \&pick_from_google_image_photos,
                      #  2, "googleimgs",    \&pick_from_google_images,
                      #  2, "googlenums",    \&pick_from_google_image_numbers,
-
+ 
                      # Jan 2005: Yahoo fucked up their search form so that
                      # it's no longer possible to do "or" searches on news
                      # images, so we rarely get any hits there any more.

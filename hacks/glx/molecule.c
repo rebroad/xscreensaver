@@ -570,7 +570,7 @@ build_molecule (ModeInfo *mi, Bool transparent_p)
 
   if (!wire)
     set_atom_color (mi, 0, False, alpha, color);
-
+  
   if (do_bonds)
     for (i = 0; i < m->nbonds; i++)
       {
@@ -1391,7 +1391,7 @@ draw_labels (ModeInfo *mi)
 
       if (!wire)
         set_atom_color (mi, a, True, 1, color);
-
+      
       /* First, we translate the origin to the center of the atom.
 
          Then we retrieve the prevailing modelview matrix, which

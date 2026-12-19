@@ -93,11 +93,11 @@ float fbmL(vec2 p) {
 
 float map(vec3 p) {
     float scene = p.y;
-
-    float h = fbmM(p.xz);
+    
+    float h = fbmM(p.xz);	
     scene -= h;
 
-    return scene;
+  	return scene;
 }
 
 
@@ -114,7 +114,7 @@ float raymarch(vec3 ro, vec3 rd) {
 }
 
 vec3 normal(vec3 pos, float t) {
-    vec2  eps = vec2( 0.002*t, 0.0 );
+	vec2  eps = vec2( 0.002*t, 0.0 );
     return normalize( vec3( fbmH(pos.xz-eps.xy) - fbmH(pos.xz+eps.xy),
                             2.0*eps.x,
                             fbmH(pos.xz-eps.yx) - fbmH(pos.xz+eps.yx) ) );
@@ -160,7 +160,7 @@ mat3 calcLookAtMatrix(vec3 origin, vec3 target, float roll) {
 void setColor(vec3 p, vec3 n, out vec3 color) {
   float a = smoothstep(0.440 * n.y, 0.816 * n.y, fbmM(p.xz));
   vec3 ground = vec3(0.046,0.043,0.100);
-  color = mix(vec3(1.), ground, a);
+  color = mix(vec3(1.), ground, a);  
 }
 
 mat2 mm2(in float a){float c = cos(a), s = sin(a);return mat2(c,s,-s,c);}
@@ -170,10 +170,10 @@ vec2 tri2(in vec2 p){return vec2(tri(p.x)+tri(p.y),tri(p.y+tri(p.x)));}
 float fbmAurora(vec2 p, float spd) {
     float z = 1.8;
     float z2 = 2.5;
-    float rz = 0.;
+	float rz = 0.;
     p *= mm2(p.x * 0.06);
     vec2 bp = p;
-    for (float i = 0.; i < 5.; i++ ) {
+	for (float i = 0.; i < 5.; i++ ) {
         vec2 dg = tri2(bp*1.85)*.75;
         dg *= mm2(u_time*spd);
         p -= dg/z2;
@@ -181,24 +181,24 @@ float fbmAurora(vec2 p, float spd) {
         bp *= 1.3;
         z2 *= .45;
         z *= .42;
-        p *= 1.21 + (rz-1.0)*.02;
-
+		p *= 1.21 + (rz-1.0)*.02;
+        
         rz += tri(p.x+tri(p.y))*z;
         p*= sin(u_time * 0.05) * cos(u_time * 0.01);
-    }
+	}
     return clamp(1. / pow(rz * 20., 1.3), 0.,1.);
 }
 
 
 vec4 aurora( vec3 rd) {
     vec4 col = vec4(0);
-    vec4 avgCol = vec4(0);
+    vec4 avgCol = vec4(0);    
 
     for (float i=0.; i < 50.; i++) {
         float of = 0.006*random(gl_FragCoord.xy)*smoothstep(0.,15., i);
         float pt = ((.8+pow(i,1.4)*.002)) / (rd.y * 2. + 0.4);
         pt -= of;
-        vec3 bpos = 5.5 + pt * rd;
+    	vec3 bpos = 5.5 + pt * rd;
         vec2 p = bpos.zx;
         float rzt = fbmAurora(p, 0.06);
         vec4 col2 = vec4(0,0,0, rzt);
@@ -207,7 +207,7 @@ vec4 aurora( vec3 rd) {
         col += avgCol * exp2(-i*0.065 - 2.5) * smoothstep(0., 5., i);
     }
     col *= (clamp(rd.y*15.+.4,0.,1.));
-
+ 
     return smoothstep(0.,1.1,pow(col,vec4(1.))*1.5);
 }
 
@@ -231,11 +231,11 @@ void mainImage( out vec4 fragColor, in vec2 fragCoord )
   float speed = 0.002;
   float terrainEndTime = abs(sin(u_time * speed));
   vec3 ro = vec3(mix(0., 100., terrainEndTime), 1.2, mix(0., 100., terrainEndTime)); // cause endless will have problems with floats
-
+    
   float minHeight = 0.2 + 1.1 * fbmL(ro.xz);
   ro.y = minHeight;
 
-  float a = sin(u_time * speed * 2.);
+  float a = sin(u_time * speed * 2.);	
   vec3 target = ro + vec3(mix(0.9, 1.64, (sin(u_time * 0.25  ))),
                           mix(-.1, .1, abs(sin(u_time * 0.125 + cos(u_time * 0.0125) ))),
                           a); // revert camera when near to end
