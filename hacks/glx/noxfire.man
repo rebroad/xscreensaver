@@ -13,7 +13,7 @@ noxfire \- screen saver.
 [\-\-fps]
 .SH DESCRIPTION
 I fell in to a burning ring of fire; I went down, down, down and the flames
-went higher.
+went higher. 
 .SH OPTIONS
 .TP 8
 .B \-\-visual \fIvisual\fP
@@ -54,11 +54,11 @@ The window ID to use with \fI\-\-root\fP.
 .BR xscreensaver (1),
 .BR https://www.shadertoy.com/view/wfG3Dz
 .SH COPYRIGHT
-Copyright \(co 2025 by Matt Vianueva.  Permission to use, copy, modify,
-distribute, and sell this software and its documentation for any purpose is
-hereby granted without fee, provided that the above copyright notice appear
+Copyright \(co 2025 by Matt Vianueva.  Permission to use, copy, modify, 
+distribute, and sell this software and its documentation for any purpose is 
+hereby granted without fee, provided that the above copyright notice appear 
 in all copies and that both that copyright notice and this permission notice
-appear in supporting documentation.  No representations are made about the
+appear in supporting documentation.  No representations are made about the 
 suitability of this software for any purpose.  It is provided "as is" without
 express or implied warranty.
 .SH AUTHOR

@@ -12,7 +12,7 @@ trainmandala \- screen saver.
 [\-\-scale \fInumber\fP]
 [\-\-fps]
 .SH DESCRIPTION
-Enter the flowing ring.
+Enter the flowing ring. 
 .SH OPTIONS
 .TP 8
 .B \-\-visual \fIvisual\fP
@@ -53,11 +53,11 @@ The window ID to use with \fI\-\-root\fP.
 .BR xscreensaver (1),
 .BR https://www.shadertoy.com/view/mtjyz1
 .SH COPYRIGHT
-Copyright \(co 2023 by mrange.  Permission to use, copy, modify,
-distribute, and sell this software and its documentation for any purpose is
-hereby granted without fee, provided that the above copyright notice appear
+Copyright \(co 2023 by mrange.  Permission to use, copy, modify, 
+distribute, and sell this software and its documentation for any purpose is 
+hereby granted without fee, provided that the above copyright notice appear 
 in all copies and that both that copyright notice and this permission notice
-appear in supporting documentation.  No representations are made about the
+appear in supporting documentation.  No representations are made about the 
 suitability of this software for any purpose.  It is provided "as is" without
 express or implied warranty.
 .SH AUTHOR

@@ -6,7 +6,7 @@
 # the above copyright notice appear in all copies and that both that
 # copyright notice and this permission notice appear in supporting
 # documentation.  No representations are made about the suitability of this
-# software for any purpose.  It is provided "as is" without express or
+# software for any purpose.  It is provided "as is" without express or 
 # implied warranty.
 
 PATH="$PATH":"$(dirname "$0")"
@@ -22,7 +22,7 @@ xshadertoy "$@" \
 // Desc:   CC0: Quick hack on the train
 // Travelling on the train I tried to recreate some twitter art
 // Unoptimized, hackish and so on but good enough for the train
-//
+// 
 // The tweet inspiring me: https://twitter.com/SnowEsamosc/status/1688731167451947008
 
 // CC0: Quick hack on the train

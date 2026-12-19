@@ -95,7 +95,7 @@ float tanh_approx(float x) {
 
 float pmin(float a, float b, float k) {
   float h = clamp(0.5+0.5*(b-a)/k, 0.0, 1.0);
-
+  
   return mix(b, a, h) - k*h*(1.0-h);
 }
 
@@ -123,7 +123,7 @@ float apollian(vec4 p, float s) {
   }
 
   float lw = 0.00125*current_effect.lw;
-
+  
   float d0 = abs(p.y)-lw*scale;
   float d1 = abs(circle(p.xz, 0.005*scale))-lw*scale;
   float d = d0;
@@ -192,7 +192,7 @@ vec2 df(vec2 p, float h) {
   if (current_effect.sk > 0.0) {
     smoothKaleidoscope(wp, ss, rep);
   }
-
+  
   float d0 = weird(wp, h);
   float d1 = hex(p, 0.25)-0.1;
   float d2 = circles(p);
@@ -224,7 +224,7 @@ vec3 skyColor(vec3 ro, vec3 rd) {
 vec4 plane(vec3 ro, vec3 rd, vec3 pp, float pd, vec3 off, float aa, float n) {
   int pi = int(mod(n/PLANE_PERIOD, float(effects.length())));
   current_effect = effects[pi];
-
+  
   float h = hash(n);
   float s = 0.25*mix(0.5, 0.25, h);
   const float lw = 0.0235;
@@ -251,7 +251,7 @@ vec4 plane(vec3 ro, vec3 rd, vec3 pp, float pd, vec3 off, float aa, float n) {
 
   const float boff = 0.0125*0.5;
   float dbt = boff/rd.z;
-
+  
   vec3 bpp = ro + (pd + dbt)*rd;
   vec2 bp = bpp.xy - off.xy;
 
@@ -265,7 +265,7 @@ vec4 plane(vec3 ro, vec3 rd, vec3 pp, float pd, vec3 off, float aa, float n) {
 
   vec3 spp1 = bpp + st1*srd1;
   vec3 spp2 = bpp + st2*srd2;
-
+  
   vec2 bd  = df(bpp, off, s, rot, h);
   vec2 sd1 = df(spp1, off, s, rot, h);
   vec2 sd2 = df(spp2, off, s, rot, h);
@@ -275,12 +275,12 @@ vec4 plane(vec3 ro, vec3 rd, vec3 pp, float pd, vec3 off, float aa, float n) {
 
   col       += 0.1125*planeCol*dif1*(1.0-exp(-ss*(max((sd1.x), 0.0))))/bl21;
   col       += 0.1125*planeCol*dif2*0.5*(1.0-exp(-ss*(max((sd2.x), 0.0))))/bl22;
-
+  
   vec3 ringCol = baseRingCol;
   ringCol *= vec3(clamp(0.1+2.5*(0.1+0.25*((dif1*dif1/bl21+dif2*dif2/bl22))), 0.0, 1.0));
   ringCol += sqrt(baseRingCol)*spe1*2.0;
   ringCol += sqrt(baseRingCol)*spe2*2.0;
-  col       = mix(col, ringCol, smoothstep(-aa, aa, -d2.x));
+  col       = mix(col, ringCol, smoothstep(-aa, aa, -d2.x));  
 
   float ha = smoothstep(-aa, aa, bd.y);
 
@@ -307,7 +307,7 @@ vec3 color(vec3 ww, vec3 uu, vec3 vv, vec3 ro, vec2 p) {
   vec4 acol = vec4(0.0);
   const float cutOff = 0.95;
   bool cutOut = false;
-
+  
   for (int i = 1; i <= furthest; ++i) {
     float pz = planeDist*nz + planeDist*float(i);
 
@@ -340,7 +340,7 @@ vec3 color(vec3 ww, vec3 uu, vec3 vv, vec3 ro, vec2 p) {
   }
 
   vec3 col = alphaBlend(skyCol, acol);
-// To debug cutouts due to transparency
+// To debug cutouts due to transparency  
 //  col += cutOut ? vec3(1.0, -1.0, 0.0) : vec3(0.0);
   return col;
 }

@@ -16,7 +16,7 @@ void mainImage(out vec4 o, vec2 u) {
     float n,i,s,t=iTime*.2, d,v;
     vec3  q,p = iResolution, c;
     u = (u+u-p.xy)/p.y;
-    vec2 l = u - (u.yx*.9+.3-vec2(-.35,.15));
+    vec2 l = u - (u.yx*.9+.3-vec2(-.35,.15));    
 
     c = vec3(0);  // jwz
     d = 0.;

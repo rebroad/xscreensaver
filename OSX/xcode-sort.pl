@@ -6,7 +6,7 @@
 # the above copyright notice appear in all copies and that both that
 # copyright notice and this permission notice appear in supporting
 # documentation.  No representations are made about the suitability of this
-# software for any purpose.  It is provided "as is" without express or
+# software for any purpose.  It is provided "as is" without express or 
 # implied warranty.
 #
 # Sort the files inside the XCode project into alphabetical order.
@@ -93,9 +93,9 @@ sub xcode_sort() {
     open ($in, '<:utf8', $file) || error ("$file: $!");
     while (<$in>) { $body .= $_; }
     close $in;
-
+   
     $obody = $body;
-
+  
     $body =~ s%( ^ .*? \n \t <dict> \n ) ( .*? ) ( \n \t </dict> .* ) $ %{
       my ($aa, $bb, $cc) = ($1, $2, $3);
       my @files = ($bb =~ m@ [ \t]* <key>.*?</dict> @gsx);
@@ -117,7 +117,7 @@ sub xcode_sort() {
       $bb = join ("\n", @files);
       "$aa$bb$cc";
     }%gsex;
-
+  
     write_if_changed ($file, $body, $obody);
   }
 }

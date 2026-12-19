@@ -12,7 +12,7 @@ driftclouds \- little fluffy clouds.
 [\-\-scale \fInumber\fP]
 [\-\-fps]
 .SH DESCRIPTION
-Clouds. Little fluffy clouds.
+Clouds. Little fluffy clouds. 
 .SH OPTIONS
 .TP 8
 .B \-\-visual \fIvisual\fP

@@ -1087,7 +1087,7 @@ force_list_select_item (state *s, GtkWidget *list, int list_elt, Bool scroll_p)
   if (list_elt < 0)
     {
       selection = gtk_tree_view_get_selection (GTK_TREE_VIEW (list));
-      gtk_tree_selection_unselect_all (selection);
+      gtk_tree_selection_unselect_all (selection);      
     }
   else if (gtk_tree_model_iter_nth_child (model, &iter, NULL, list_elt))
     {

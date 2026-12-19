@@ -10,7 +10,7 @@
     I thought @OldEclipse's "Cyber Conduits"
     was so cool I had to play with triangle
     waves more.
-
+    
     @OldEclipse - "Cyber Conduits"
         https://www.shadertoy.com/view/tf3fR7
 
@@ -33,14 +33,14 @@ void mainImage(out vec4 o, vec2 u) {
           t = iTime * .5,
           d = .05*dot(fract(sin(u)), sin(u))
             + (9.+2.*sin(t)); // total distance, modulate starting point
-
+          
     vec3  p,r = iResolution;
-
+    
     // 20 iterations
     for (o *= i; i++ < 2e1; ) {
         // get position
         p = vec3((u+u-r.xy)/r.y * d, d );
-
+        
         // spin by time, twist by dist
         p.xy *= mat2(cos(.1*p.z+.1*t+vec4(0,33,11,0)));
 

@@ -398,13 +398,13 @@ static const GLchar *fragment_shader_head = "\
         // int max(int a, float b) { return a > b ? a : int(b); }	\n\
         // int max(float a, int b) { return a > b ? int(a) : b; }	\n\
 									\n\
-    // Another common compatibility problem that I have noticed	\n\
-    // is that for things to work on version 120, variables need	\n\
-    // to be initialized, not assumed to be zero.			\n\
-                                    \n\
+	// Another common compatibility problem that I have noticed	\n\
+	// is that for things to work on version 120, variables need	\n\
+	// to be initialized, not assumed to be zero.			\n\
+									\n\
 	#endif   // __VERSION__ > 120					\n\
 									\n\
-    #line 0								\n\
+	#line 0								\n\
 ";
 static const char *fragment_shader_tail = "\
 									\n\
@@ -526,7 +526,7 @@ parse_program_args (ModeInfo *mi)
           {
             char *body;
             char *fn = (char *) malloc (strlen(name) + strlen(ext) + 20);
-
+  
             /* nameI-J.glsl */
             if (j == countof(bp->shader_program[i]) - 1)
               sprintf (fn, "%s%d-%s.%s", name, i, "c", ext);
@@ -552,7 +552,7 @@ parse_program_args (ModeInfo *mi)
                 sprintf (fn, "%s.%s", name, ext);
                 body = android_read_asset_file (MI_WINDOW(mi), dir, fn);
               }
-
+  
             if (body)
               {
                 shader_files[i][j] = strdup (fn);

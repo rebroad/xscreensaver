@@ -23,21 +23,21 @@ void mainImage(out vec4 o, vec2 u) {
           // flight time, z and x coord speed for flight
           zt = t * 12.,
           xt = t * 13.;
-
+          
     vec3 p = iResolution;
-
+    
     // scale coords and move the camera around a bit
     u = (u+u-p.xy)/p.y+cos(t*.3)*vec2(.4,.2);
-
+    
     // clear o, march up to 128
     for(o*=i; i++<128.;
-
+        
         // accumulate distance of orb, plane or clouds
         d += s = min(e, min(1.+ p.y*.6, 5.-p.y*.05)),
-
+        
         // accumulate brightness
         o += s + 3./e)
-
+        
         // noise start
         for(p = vec3(u*d,d+zt), // p = ro + rd * d, p.z += zt;
 
@@ -56,10 +56,10 @@ void mainImage(out vec4 o, vec2 u) {
             s += s)
                  // apply noise
                  p += abs(dot(sin(p * s), p-p+.12)) / s;
-
+    
     // make our angled sun beam light thing
     u += (u.yx*.7+.2-vec2(-1.,.1));
-
+    
     // tanh tonemap, color, brightness, light
     o = tanh(vec4(5,2,1,0)*o*o/d/1e3/length(u));
 }

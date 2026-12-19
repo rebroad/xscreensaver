@@ -33,9 +33,9 @@ float map(vec3 p) {
 
 void mainImage(out vec4 o, vec2 u) {
     o = vec4(0,0,0,0);
-
+    
     float i=0.,d=0.,s=0.,m=0.,k=0.,t = iTime;
-
+    
     vec3 p = iResolution;
     u = (u+u-p.xy)/p.y;
     if (abs(u.y) > .75) { o *=i; return; };
@@ -47,15 +47,15 @@ void mainImage(out vec4 o, vec2 u) {
         p = D * d;
         p.z += iTime;
         m = map(p);
-
+        
         for(s = .01; s < .4; s += s )
             p += abs(dot(sin(.3*p.z+t+.7*p / s ), vec3(s/4.)));
-
+        
         d += s = min(m, k = .005+.3*abs(p.y+1.5)),
         o += 6e1*vec4(1,1.2,1,0)*s
           + .5*vec4(1,1.1,1,0)/k;
     }
-
+    
     o = tanh(o/1.3e3/exp(d/6e1)/length(v));
 }
 

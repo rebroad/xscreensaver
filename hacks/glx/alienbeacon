@@ -6,7 +6,7 @@
 # the above copyright notice appear in all copies and that both that
 # copyright notice and this permission notice appear in supporting
 # documentation.  No representations are made about the suitability of this
-# software for any purpose.  It is provided "as is" without express or
+# software for any purpose.  It is provided "as is" without express or 
 # implied warranty.
 
 PATH="$PATH":"$(dirname "$0")"
@@ -30,7 +30,7 @@ To the extent possible under law, the author(s) have dedicated all copyright and
 
 // The noise function in this was inspired by IQ's "Terrain Tubes" shader. I never really figured out
 // his function completely, so I'm not sure of the exact similarities. It's nice though because it
-// works the same on all computers (I think). It's not based on a hash that changes from computer to
+// works the same on all computers (I think). It's not based on a hash that changes from computer to 
 // computer. That means I can finally rely on the terrain being the same and make a camera path. :)
 // It's also a much faster noise function, although it can look a bit repetitive.
 

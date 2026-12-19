@@ -6,7 +6,7 @@
 # the above copyright notice appear in all copies and that both that
 # copyright notice and this permission notice appear in supporting
 # documentation.  No representations are made about the suitability of this
-# software for any purpose.  It is provided "as is" without express or
+# software for any purpose.  It is provided "as is" without express or 
 # implied warranty.
 
 PATH="$PATH":"$(dirname "$0")"
@@ -20,7 +20,7 @@ xshadertoy "$@" \
 // URL:    https://www.shadertoy.com/view/3fy3z3
 // Date:   26-May-2025
 // Desc:   Heavily inspired by https://www.shadertoy.com/view/WfS3Dd
-//
+// 
 // I put this together after poking at it for a few hours, to make sure I actually learned something from it. :D
 
 // Shader by Nemerix, 2025-05-26.

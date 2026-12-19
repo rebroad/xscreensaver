@@ -6,7 +6,7 @@
 # the above copyright notice appear in all copies and that both that
 # copyright notice and this permission notice appear in supporting
 # documentation.  No representations are made about the suitability of this
-# software for any purpose.  It is provided "as is" without express or
+# software for any purpose.  It is provided "as is" without express or 
 # implied warranty.
 
 PATH="$PATH":"$(dirname "$0")"
@@ -27,7 +27,7 @@ xshadertoy "$@" \
 //  Always enjoyed the videos of Platonic solids with inner mirrors
 //  I made some previous attempts but thought I make another attempt it
 
-// Reducing the alias effects on the inner reflections turned out to be a bit tricky.
+// Reducing the alias effects on the inner reflections turned out to be a bit tricky. 
 //  Simplest solution is just to run run fullscreen on a 4K screen ;)
 
 // Function to generate the solid found here: https://www.shadertoy.com/view/MsKGzw

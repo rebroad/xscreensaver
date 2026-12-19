@@ -131,7 +131,7 @@ xshadertoy "$@" \
 
   $head .= "<< \"_XSCREENSAVER_EOF_\"\n\n";
   $out = "$head$out\n_XSCREENSAVER_EOF_\n";
-
+ 
   open (my $of, '>:utf8', $outfile) || error ("$outfile: $!");
   print $of $out;
   chmod (oct("0755"), $of);

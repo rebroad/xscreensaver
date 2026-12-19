@@ -5,7 +5,7 @@
 // Desc:   CC0: Quick hack on the train
 // Travelling on the train I tried to recreate some twitter art
 // Unoptimized, hackish and so on but good enough for the train
-//
+// 
 // The tweet inspiring me: https://twitter.com/SnowEsamosc/status/1688731167451947008
 
 // CC0: Quick hack on the train
@@ -56,13 +56,13 @@ vec2 toRect(vec2 p) {
 
 vec3 effect(vec2 op, vec2 opp) {
   float aa = 4.0/RESOLUTION.y;
-  const float angle = TAU/10.0;
+  const float angle = TAU/10.0; 
   const mat2 rot = ROT(0.5*angle);
   vec3 col = vec3(0.0);
-
+  
   op *= ROT(0.125*TIME);
   float od = 1E4;
-
+  
   for (int j = 0; j < 2; ++j){
     float tm = TIME+float(j)*0.5;
     float ctm = floor(tm);
@@ -70,17 +70,17 @@ vec3 effect(vec2 op, vec2 opp) {
     float z = REV(ftm);
     vec2 p = op;
     p /= z;
-
+  
     float d = 1E4;
     float n = floor(FWD(length(p)));
     float r0 = REV(n);
     float r1 = REV(n+1.0);
-
+    
     for (int i = 0; i < 2; ++i) {
       vec2 pp = toPolar(p);
       mod1(pp.y, angle);
       vec2 rp = toRect(pp);
-
+      
       float d0 = circle(rp, r0);
       float d1 = circle(rp, r1);
       float d2 = segment(rp, rot*vec2(r0, 0.0), vec2(r1, 0.0));
@@ -107,7 +107,7 @@ vec3 effect(vec2 op, vec2 opp) {
   col += ((1.0+cos(vec3(0.0, 1.0, 2.0)+TIME))*0.05/(dot(op, op)+0.075));
   col *= smoothstep(1.5, 0.5, length(opp));
   col = sqrt(col);
-  return col;
+  return col;  
 }
 
 void mainImage( out vec4 fragColor, in vec2 fragCoord )
