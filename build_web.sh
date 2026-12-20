@@ -3,13 +3,21 @@
 # HexTrail Web Build Script
 # This script compiles hextrail for the web using emscripten
 
-set -e
+set -euo pipefail
 
 # Defaults
 DEBUG_MODE=false
 MEMORY_DEBUG=false
 MATRIX_DEBUG=false
 START_SERVER=true  # Start server by default
+
+# Colors for output
+RED='\033[0;31m'
+GREEN='\033[0;32m'
+YELLOW='\033[1;33m'
+BLUE='\033[0;34m'
+CYAN='\033[0;36m'
+NC='\033[0m' # No Color
 
 print_usage() {
     echo "Usage: $0 [options]"
@@ -19,6 +27,7 @@ print_usage() {
     echo "  -noserver     Don't start web server automatically (default: start server)"
 }
 
+# Parse args
 while [[ $# -gt 0 ]]; do
     case $1 in
         -debug)
@@ -64,13 +73,6 @@ if ! command -v emcc &> /dev/null; then
 else
     echo -e "${GREEN}✅ emcc found in PATH: $(which emcc)${NC}"
 fi
-
-# Colors for output
-RED='\033[0;31m'
-GREEN='\033[0;32m'
-YELLOW='\033[1;33m'
-BLUE='\033[0;34m'
-NC='\033[0m' # No Color
 
 UTILS_DIR="$REPO_ROOT/utils"
 GLX_DIR="$REPO_ROOT/hacks/glx"
