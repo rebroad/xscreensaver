@@ -1232,6 +1232,15 @@ void glEnable(GLenum cap) {
 
 // Add glDisable wrapper that handles unsupported capabilities in WebGL 2.0
 void glDisable(GLenum cap) {
+    // Check for errors before doing anything
+    GLenum err_before = glGetError();
+    if (err_before != GL_NO_ERROR) {
+        debugf("ERROR: WebGL error at START of glDisable(%d): %d\n", cap, err_before);
+        if (err_before == 1280) {
+            handle_1280_error("start of glDisable");
+        }
+    }
+
     // Check for unsupported capabilities in WebGL 2.0
     switch (cap) {
         case GL_NORMALIZE:
@@ -1272,6 +1281,14 @@ void glDisable(GLenum cap) {
                 debugf("WARNING: glDisable(%d) ignored - real function not available\n", cap);
             }
             break;
+    }
+
+    GLenum err_after = glGetError();
+    if (err_after != GL_NO_ERROR) {
+        debugf("ERROR: WebGL error at END of glDisable(%d): %d\n", cap, err_after);
+        if (err_after == 1280) {
+            handle_1280_error("end of glDisable");
+        }
     }
 }
 
