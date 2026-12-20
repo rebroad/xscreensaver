@@ -517,15 +517,18 @@ user_active_p (XtAppContext app, Display *dpy, Bool fade_out_p)
    */
   if (XCheckIfEvent (dpy, &event, &user_event_p, (XPointer) &motion_p))
     {
-      XIRawEvent *re = 0;
-      if (event.xany.type == GenericEvent && !event.xcookie.data)
+      if (verbose_p)
         {
-          XGetEventData (dpy, &event.xcookie);
-          re = event.xcookie.data;
+          XIRawEvent *re = 0;
+          if (event.xany.type == GenericEvent && !event.xcookie.data)
+            {
+              XGetEventData (dpy, &event.xcookie);
+              re = event.xcookie.data;
+            }
+          DL(0, "user input %d %d\n",
+                   event.xany.type,
+                   (re ? re->evtype : -1));
         }
-      debug_log ("[FADE] user activity detected during fade: type=%d evtype=%d, putting event back",
-                 event.xany.type,
-                 (re ? re->evtype : -1));
       XPutBackEvent (dpy, &event);
       return True;
     }
