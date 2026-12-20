@@ -221,7 +221,7 @@ send_xscreensaver_command (Display *dpy, Atom command, long arg,
                 Bool any = False;
                 int i;
                 for (i = 0; i < nhacks; i++)
-                  if (data[i + 2] > 0)
+                  if (data[off + i] > 0)
                     {
                       any = True;
                       break;
