@@ -490,7 +490,7 @@ static int respawn_thrashing_count = 0;
      - it exited with a "success" status meaning "user is authenticated".
  */
 static Bool
-handle_sigchld (Display *dpy, Bool blanked_p)
+handle_sigchld (Display *dpy, Bool blanked_p, time_t *active_at_p)
 {
   Bool authenticated_p = False;
 
@@ -567,6 +567,12 @@ handle_sigchld (Display *dpy, Bool blanked_p)
                 {
                   debug_log ("[MAIN] xscreensaver-gfx exited normally or was killed - not re-launching (exited_normally=%d, was_killed=%d)",
                              exited_normally, was_killed);
+                  /* If it exited normally (user activity during fade-out), immediately trigger UNBLANKED transition */
+                  if (exited_normally && active_at_p)
+                    {
+                      *active_at_p = time ((time_t *) 0);
+                      debug_log ("[MAIN] setting active_at=%ld to immediately trigger UNBLANKED transition", (long) *active_at_p);
+                    }
                   /* Don't re-launch - wait for activity event to transition to UNBLANKED, or we already unblanked */
                 }
               else if (respawn_thrashing_count > 5)
@@ -1811,7 +1817,7 @@ main_loop (Display *dpy)
          When "xscreensaver-auth" dies, we analyze its exit code.
        */
       if (sigchld_received)
-        authenticated_p = handle_sigchld (dpy, current_state != UNBLANKED);
+        authenticated_p = handle_sigchld (dpy, current_state != UNBLANKED, &active_at);
 
       /* Now process any outstanding X11 events on the queue: user activity
          from XInput, and ClientMessages from xscreensaver-command.
