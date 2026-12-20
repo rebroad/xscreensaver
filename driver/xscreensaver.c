@@ -267,9 +267,6 @@ Bool debug_p = False;
 static Bool splash_p = True;
 static const char *version_number = 0;
 
-static time_t last_user_activity_log = 0;
-#define LOG_RATE_LIMIT_SECONDS 2  /* Log at most once per 2 seconds */
-
 /* Preferences. */
 static Bool lock_p = False;
 static Bool locking_disabled_p = False;
@@ -555,8 +552,8 @@ handle_sigchld (Display *dpy, Bool blanked_p)
           gfx_stopped_p = False;
           Bool exited_normally = WIFEXITED (wait_status) && WEXITSTATUS (wait_status) == 0;
           Bool was_killed = WIFSIGNALED (wait_status) && WTERMSIG (wait_status) == SIGTERM;
-          debug_log ("%s: [MAIN] xscreensaver-gfx exited (blanked_p=%d, exited_normally=%d, was_killed=%d)",
-                     blurb(), blanked_p, exited_normally, was_killed);
+          debug_log ("[MAIN] xscreensaver-gfx exited (blanked_p=%d, exited_normally=%d, was_killed=%d)",
+                     blanked_p, exited_normally, was_killed);
           if (blanked_p)
             {
               /* Don't re-launch if it exited normally (exit code 0).
@@ -568,8 +565,8 @@ handle_sigchld (Display *dpy, Bool blanked_p)
                */
               if (exited_normally || was_killed)
                 {
-                  debug_log ("%s: [MAIN] xscreensaver-gfx exited normally or was killed - not re-launching (exited_normally=%d, was_killed=%d)",
-                             blurb(), exited_normally, was_killed);
+                  debug_log ("[MAIN] xscreensaver-gfx exited normally or was killed - not re-launching (exited_normally=%d, was_killed=%d)",
+                             exited_normally, was_killed);
                   /* Don't re-launch - wait for activity event to transition to UNBLANKED, or we already unblanked */
                 }
               else if (respawn_thrashing_count > 5)
@@ -585,8 +582,8 @@ handle_sigchld (Display *dpy, Bool blanked_p)
                 }
               else
                 {
-                  debug_log ("%s: [MAIN] re-launching xscreensaver-gfx (blanked_p=%d, exited_normally=%d)",
-                             blurb(), blanked_p, exited_normally);
+                  debug_log ("[MAIN] re-launching xscreensaver-gfx (blanked_p=%d, exited_normally=%d)",
+                             blanked_p, exited_normally);
                   char *av[10];
                   int ac = 0;
                   av[ac++] = SAVER_GFX_PROGRAM;
@@ -1874,7 +1871,7 @@ main_loop (Display *dpy)
                     {
                       force_blank_p = True;
                       ignore_activity_before = now + 2;
-                      debug_log ("%s: [MAIN] force_blank_p set to True from ClientMessage (BLANK command)", blurb());
+                      debug_log ("[MAIN] force_blank_p set to True from ClientMessage (BLANK command)");
                       clientmessage_response (dpy, &xev, True, "blanking");
                     }
                   else if (msg == XA_SELECT ||
@@ -2097,17 +2094,6 @@ main_loop (Display *dpy)
                 (verbose_p > 1 ||
                  (verbose_p && now - active_at > 1)))
               print_xinput_event (dpy, &xev, NULL, "");
-            /* Rate limit user activity logs to reduce verbosity */
-            if (now - last_user_activity_log >= LOG_RATE_LIMIT_SECONDS)
-              {
-                debug_log ("%s: [MAIN] user activity event processed: state=%s active_at=%ld->%ld ignore_activity_before=%ld",
-                           blurb(),
-                           (current_state == UNBLANKED ? "UNBLANKED" :
-                            current_state == BLANKED ? "BLANKED" :
-                            current_state == LOCKED ? "LOCKED" : "AUTH"),
-                           (long) active_at, (long) now, (long) ignore_activity_before);
-                last_user_activity_log = now;
-              }
             active_at = now;
             break;
 
@@ -2233,8 +2219,8 @@ main_loop (Display *dpy)
               }
             else
               {
-                debug_log ("%s: [MAIN] checking blank condition: force_blank_p=%d now=%ld active_at=%ld blank_timeout=%ld ignore_activity_before=%ld condition=%s",
-                           blurb(), force_blank_p, (long) now, (long) active_at, (long) blank_timeout, (long) ignore_activity_before,
+                debug_log ("[MAIN] checking blank condition: force_blank_p=%d now=%ld active_at=%ld blank_timeout=%ld ignore_activity_before=%ld condition=%s",
+                           force_blank_p, (long) now, (long) active_at, (long) blank_timeout, (long) ignore_activity_before,
                            (now >= active_at + blank_timeout ? "TRUE (timeout)" : "FALSE"));
                 if (verbose_p)
                   fprintf (stderr, "%s: blanking\n", blurb());
@@ -2244,8 +2230,8 @@ main_loop (Display *dpy)
                     blanked_at = now;
                     locked_at = 0;
                     cursor_blanked_at = now;
-                    debug_log ("%s: [MAIN] transitioning UNBLANKED->BLANKED: blanked_at=%ld",
-                               blurb(), (long) blanked_at);
+                    debug_log ("[MAIN] transitioning UNBLANKED->BLANKED: blanked_at=%ld",
+                               (long) blanked_at);
                     store_saver_status (dpy, True, False, False, blanked_at);
                   }
                 else
@@ -2259,7 +2245,7 @@ main_loop (Display *dpy)
             /* Grab succeeded and state changed: launch graphics. */
             if (! saver_gfx_pid)
               {
-                debug_log ("%s: [MAIN] launching xscreensaver-gfx (state=%s)", blurb(),
+                debug_log ("[MAIN] launching xscreensaver-gfx (state=%s)",
                            (current_state == BLANKED ? "BLANKED" : "LOCKED"));
                 static Bool first_time_p = True;
                 char *av[20];
@@ -2287,7 +2273,14 @@ main_loop (Display *dpy)
 
                 av[ac] = 0;
                 gfx_stopped_p = False;
+                debug_log ("[MAIN] about to fork_and_exec xscreensaver-gfx with args:");
+                {
+                  int i;
+                  for (i = 0; i < ac; i++)
+                    debug_log ("[MAIN]   argv[%d] = '%s'", i, av[i]);
+                }
                 saver_gfx_pid = fork_and_exec (dpy, ac, av);
+                debug_log ("[MAIN] fork_and_exec returned pid %lu", (unsigned long) saver_gfx_pid);
                 respawn_thrashing_count = 0;
                 first_time_p = False;
               }
@@ -2313,8 +2306,8 @@ main_loop (Display *dpy)
                  active_at >= ignore_activity_before)
           {
           UNBLANK:
-            debug_log ("%s: [MAIN] transitioning BLANKED->UNBLANKED: active_at=%ld now=%ld ignore_activity_before=%ld condition=%s",
-                       blurb(), (long) active_at, (long) now, (long) ignore_activity_before,
+            debug_log ("[MAIN] transitioning BLANKED->UNBLANKED: active_at=%ld now=%ld ignore_activity_before=%ld condition=%s",
+                       (long) active_at, (long) now, (long) ignore_activity_before,
                        (active_at >= now && active_at >= ignore_activity_before ? "TRUE" : "FALSE"));
             if (verbose_p)
               fprintf (stderr, "%s: unblanking\n", blurb());
@@ -2322,22 +2315,22 @@ main_loop (Display *dpy)
             ignore_motion_p = False;
             store_saver_status (dpy, False, False, False, now);
 
-            debug_log ("%s: [MAIN] after UNBLANK transition: active_at=%ld now=%ld blank_timeout=%ld (next blank in %ld seconds)",
-                       blurb(), (long) active_at, (long) now, (long) blank_timeout,
+            debug_log ("[MAIN] after UNBLANK transition: active_at=%ld now=%ld blank_timeout=%ld (next blank in %ld seconds)",
+                       (long) active_at, (long) now, (long) blank_timeout,
                        (long) (active_at + blank_timeout - now));
 
             if (saver_gfx_pid)
               {
-                debug_log ("%s: [MAIN] killing xscreensaver-gfx (pid %lu)",
-                           blurb(), (unsigned long) saver_gfx_pid);
+                debug_log ("[MAIN] killing xscreensaver-gfx (pid %lu)",
+                           (unsigned long) saver_gfx_pid);
                 if (verbose_p)
                   fprintf (stderr,
                            "%s: pid %lu: killing " SAVER_GFX_PROGRAM "\n",
                            blurb(), (unsigned long) saver_gfx_pid);
                 kill (saver_gfx_pid, SIGTERM);
                 respawn_thrashing_count = 0;
-                debug_log ("%s: [MAIN] sent SIGTERM to xscreensaver-gfx (pid %lu), waiting for exit",
-                           blurb(), (unsigned long) saver_gfx_pid);
+                debug_log ("[MAIN] sent SIGTERM to xscreensaver-gfx (pid %lu), waiting for exit",
+                           (unsigned long) saver_gfx_pid);
 
                 if (gfx_stopped_p)  /* SIGCONT to allow SIGTERM to proceed */
                   {
