@@ -49,3 +49,9 @@ The build command exports `ccall` and `cwrap` but no longer exports `HEAPU8`, wh
 File: `driver/remote.c`, `send_xscreensaver_command`, hack-status loop around lines 218–231.
 
 The status property stores three header values (`state`, then the two timestamp words), and the code sets `off = 3` before scanning hack slots. The loop used `data[i + 2]`, which starts in the timestamp and stops before the last hack slot, instead of using `data[off + i]`. This could report a timestamp word as a running hack or miss the final hack. The indexing correction is retained as a standalone downstream commit because the layout change originated at or before the locked upstream boundary.
+
+## 9. HexTrail visibility culling underestimates subpixel bounds
+
+File: `hacks/glx/hextrail.og.c` (also exposed through the `hacks/glx/hextrail.c` symlink), `hex_invis`, around lines 380–390.
+
+When the squared projected radius is below `0.01`, the code substitutes `radius_sq * 0.5` for `sqrt(radius_sq)`. Since `gluProject` has already mapped the values to viewport coordinates, the true radius is below `0.1` screen pixels in this branch, but the substituted value can be much smaller. The cached bound can therefore classify a boundary-adjacent hexagon as fully offscreen even when a subpixel sliver intersects the viewport. This approximation was introduced by `hextrail optimizations` (`382cdf39`). It is recorded as a static correctness risk; the source remains unchanged during rearrangement.
