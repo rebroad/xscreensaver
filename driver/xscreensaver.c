@@ -1733,46 +1733,63 @@ main_loop (Display *dpy)
               until = blank_cursor_at;
           }
 
-        tv.tv_sec = 0;
-        tv.tv_usec = 0;
-        if (until > now)
-          tv.tv_sec = until - now;
-
-        if (verbose_p > 3)
+        /* Check for signals before blocking in select() - if a signal
+           has already been received, skip select() and handle it immediately */
+        if (sigterm_received || sighup_received || sigchld_received)
           {
-            if (!tv.tv_sec && !tv.tv_usec)
-              DL(0, "block until input");
-            else
-              {
-                struct tm tm;
-                time_t t = now + tv.tv_sec;
-                localtime_r (&t, &tm);
-                DL(0, "block for %d:%02d:%02d until %02d:%02d:%02d",
-                   (int) tv.tv_sec / (60 * 60),
-                   (int) (tv.tv_sec % (60 * 60)) / 60,
-                   (int) tv.tv_sec % 60,
-                   tm.tm_hour, tm.tm_min, tm.tm_sec);
-              }
+            /* Signal already received, skip select() and handle it */
           }
+        else
+          {
+            tv.tv_sec = 0;
+            tv.tv_usec = 0;
+            if (until > now)
+              tv.tv_sec = until - now;
 
-        {
-          int fd = xfd;
-          FD_ZERO (&in_fds);
-          FD_SET (xfd, &in_fds);
+            if (verbose_p > 3)
+              {
+                if (!tv.tv_sec && !tv.tv_usec)
+                  DL(0, "block until input");
+                else
+                  {
+                    struct tm tm;
+                    time_t t = now + tv.tv_sec;
+                    localtime_r (&t, &tm);
+                    DL(0, "block for %d:%02d:%02d until %02d:%02d:%02d",
+                       (int) tv.tv_sec / (60 * 60),
+                       (int) (tv.tv_sec % (60 * 60)) / 60,
+                       (int) tv.tv_sec % 60,
+                       tm.tm_hour, tm.tm_min, tm.tm_sec);
+                  }
+              }
+
+            {
+              int fd = xfd;
+              FD_ZERO (&in_fds);
+              FD_SET (xfd, &in_fds);
 
 # ifdef HAVE_WAYLAND
-          /* Stop blocking if there is activity on either the X11 socket
-             or the Wayland socket. */
-          if (wdpy)
-            {
-              int wfd = wayland_dpy_get_fd (wdpy);
-              FD_SET (wfd, &in_fds);
-              fd = MAX (xfd, wfd);
-            }
+              /* Stop blocking if there is activity on either the X11 socket
+                 or the Wayland socket. */
+              if (wdpy)
+                {
+                  int wfd = wayland_dpy_get_fd (wdpy);
+                  FD_SET (wfd, &in_fds);
+                  fd = MAX (xfd, wfd);
+                }
 # endif /* HAVE_WAYLAND */
 
-          select (fd + 1, &in_fds, NULL, NULL, (tv.tv_sec ? &tv : NULL));
-        }
+              int rc = select (fd + 1, &in_fds, NULL, NULL, (tv.tv_sec ? &tv : NULL));
+              /* If select() was interrupted by a signal (EINTR), it will fall through
+                 to signal checking code below. Signal handlers set flags that will be
+                 processed after select() returns. */
+              if (rc < 0 && errno != EINTR)
+                {
+                  /* Unexpected error from select() - log and continue */
+                  DL(0, "select() failed: %s", strerror(errno));
+                }
+            }
+          }
       }
 
       now = time ((time_t *) 0);
