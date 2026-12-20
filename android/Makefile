@@ -10,7 +10,17 @@ all:: release
 
 # Your sdk.dir and ndk.dir might go in here; gradle wants the file to exist.
 local.properties:
-	touch local.properties
+	@{ \
+		: > local.properties; \
+		if [ -n "$$ANDROID_SDK_ROOT" ]; then \
+			printf 'sdk.dir=%s\n' "$$ANDROID_SDK_ROOT" >> local.properties; \
+		elif [ -n "$$ANDROID_HOME" ]; then \
+			printf 'sdk.dir=%s\n' "$$ANDROID_HOME" >> local.properties; \
+		fi; \
+		if [ -n "$$ANDROID_NDK_HOME" ]; then \
+			printf 'ndk.dir=%s\n' "$$ANDROID_NDK_HOME" >> local.properties; \
+		fi; \
+	}
 
 clean::
 	rm -rf .gradle
