@@ -654,9 +654,16 @@ draw_hexagons (ModeInfo *mi)
               mi->polygon_count++;
             }
 
+          /* Check if adjacent arms are OUT or DONE */
+          int prev_j = (j - 5) % 6;
+          Bool needed = !(h->arms[prev_j].state == OUT ||
+                  h->arms[prev_j].state == DONE ||
+                  h->arms[k].state == OUT || h->arms[k].state == DONE);
+
           /* Hexagon (one triangle of) in center to hide line miter/bevels.
            */
-          if (total_arms && a->state != DONE && a->state != OUT)
+          if (total_arms && a->state != DONE && a->state != OUT &&
+                  (needed || total_arms == 1))
             {
               p[0] = h->pos; p[1].z = h->pos.z; p[2].z = h->pos.z;
 
