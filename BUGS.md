@@ -55,3 +55,9 @@ The status property stores three header values (`state`, then the two timestamp 
 File: `hacks/glx/hextrail.og.c` (also exposed through the `hacks/glx/hextrail.c` symlink), `hex_invis`, around lines 380–390.
 
 When the squared projected radius is below `0.01`, the code substitutes `radius_sq * 0.5` for `sqrt(radius_sq)`. Since `gluProject` has already mapped the values to viewport coordinates, the true radius is below `0.1` screen pixels in this branch, but the substituted value can be much smaller. The cached bound can therefore classify a boundary-adjacent hexagon as fully offscreen even when a subpixel sliver intersects the viewport. This approximation was introduced by `hextrail optimizations` (`382cdf39`). It is recorded as a static correctness risk; the source remains unchanged during rearrangement.
+
+## 10. HexTrail optimization fixes the random sequence across runs
+
+File: `hacks/glx/hextrail.og.c` (also exposed through the `hacks/glx/hextrail.c` symlink), `fast_rand`, around lines 32–37.
+
+The replacement PRNG initializes its process-global seed to the constant `1` and has no seeding path. In contrast, the application initializes `random()` through `ya_rand_init(0)`, which seeds from time and process ID. `make_plane`, arm generation, and border timing now therefore repeat the same `fast_rand` sequence on each process launch rather than using the per-process application stream. This changes run-to-run visual variation; the claim is limited to determinism and does not imply a change in multi-screen sharing, since the prior application generator was also process-global. The change was introduced by `hextrail optimizations` (`382cdf39`); the source remains unchanged during rearrangement.
