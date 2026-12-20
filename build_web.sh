@@ -202,7 +202,7 @@ fi
 if [ "$MEMORY_DEBUG" = true ]; then
     echo -e "${YELLOW}🧠 Memory debugging enabled - leak detection and profiling active${NC}"
 fi
-echo -e "${YELLOW}📁 Repository root: $REPO_ROOT${NC}"
+echo -e "${CYAN}📁 Repository root: $REPO_ROOT${NC}"
 echo -e "${YELLOW}📁 Utils directory: $UTILS_DIR${NC}"
 echo -e "${YELLOW}📁 GLX directory: $GLX_DIR${NC}"
 echo -e "${YELLOW}📁 JWXYZ directory: $JWXYZ_DIR${NC}"
