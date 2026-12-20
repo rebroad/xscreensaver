@@ -43,3 +43,9 @@ The current gamma-ramp channels are divided by `start_ratio`, cast to `unsigned 
 File: `build_web.sh`, `EXPORTED_RUNTIME_METHODS`; consumer: `web/template.html`, `startMemoryMonitoring`.
 
 The build command exports `ccall` and `cwrap` but no longer exports `HEAPU8`, while the template reads `Module.HEAPU8` to report memory usage. Emscripten documents that `HEAPU8` is not present on `Module` by default and must be included in `EXPORTED_RUNTIME_METHODS` when accessed externally. The mismatch was introduced by the standalone `remove explicit HEAPU8 runtime export` commit. The source remains unchanged during this rearrangement.
+
+## 8. Remote status output scans hack slots from the wrong offset
+
+File: `driver/remote.c`, `send_xscreensaver_command`, hack-status loop around lines 218–231.
+
+The status property stores three header values (`state`, then the two timestamp words), and the code sets `off = 3` before scanning hack slots. The loop used `data[i + 2]`, which starts in the timestamp and stops before the last hack slot, instead of using `data[off + i]`. This could report a timestamp word as a running hack or miss the final hack. The indexing correction is retained as a standalone downstream commit because the layout change originated at or before the locked upstream boundary.
