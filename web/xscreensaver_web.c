@@ -56,15 +56,6 @@ double frand(double max) {
 #ifndef GL_NORMALIZE
 #define GL_NORMALIZE 0x0BA1
 #endif
-#ifndef XK_BackSpace
-#define XK_BackSpace 0xff08
-#endif
-#ifndef XK_Return
-#define XK_Return 0xff0d
-#endif
-#ifndef XK_Delete
-#define XK_Delete 0xffff
-#endif
 
 // Legacy OpenGL constants not available in WebGL 2.0
 #ifndef GL_QUADS
@@ -98,6 +89,15 @@ double frand(double max) {
 #endif
 #ifndef GL_CULL_FACE
 #define GL_CULL_FACE 0x0B44
+#endif
+#ifndef XK_BackSpace
+#define XK_BackSpace 0xff08
+#endif
+#ifndef XK_Return
+#define XK_Return 0xff0d
+#endif
+#ifndef XK_Delete
+#define XK_Delete 0xffff
 #endif
 #ifndef GL_CCW
 #define GL_CCW 0x0901
@@ -2304,4 +2304,3 @@ char *XGetAtomName(Display *display, Atom atom) {
     (void)atom;
     return strdup("WEB_ATOM");
 }
-
