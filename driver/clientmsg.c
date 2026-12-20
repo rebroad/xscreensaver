@@ -122,6 +122,7 @@ clientmessage_response (Display *dpy, XEvent *xev, Bool ok, const char *msg)
       else
         DL(0, "ClientMessage %s: %s",
            (name ? name : "???"), msg);
+      if (name) XFree (name);
     }
 
   L = strlen (msg);
