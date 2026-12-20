@@ -37,3 +37,9 @@ The per-output gamma and brightness strings use `strcat` into fixed-size buffers
 File: `driver/fade.c`, interrupted fade-in gamma reconstruction, around lines 1780–1788.
 
 The current gamma-ramp channels are divided by `start_ratio`, cast to `unsigned short`, and only then compared with 65535 for clamping. For ratios below 1, the scaled value can exceed the channel range before the cast; narrowing first defeats the intended clamp and may produce an invalid or wrapped ramp value. This was introduced by the later interrupted-fade restoration correction and is recorded only; source changes are outside this goal.
+
+## 7. Web memory monitor loses access to the Emscripten heap view
+
+File: `build_web.sh`, `EXPORTED_RUNTIME_METHODS`; consumer: `web/template.html`, `startMemoryMonitoring`.
+
+The build command exports `ccall` and `cwrap` but no longer exports `HEAPU8`, while the template reads `Module.HEAPU8` to report memory usage. Emscripten documents that `HEAPU8` is not present on `Module` by default and must be included in `EXPORTED_RUNTIME_METHODS` when accessed externally. The mismatch was introduced by the standalone `remove explicit HEAPU8 runtime export` commit. The source remains unchanged during this rearrangement.
