@@ -25,3 +25,15 @@ The port scan uses `lsof -nP -iTCP:... -sTCP:LISTEN` without first checking whet
 File: `driver/blurb.c`, include block near the beginning of the file.
 
 The include of `<sys/file.h>` is unconditional, although the surrounding comment explicitly discusses systems where the header may not exist and the codebase has feature checks for optional system headers. On platforms without this header, compilation can fail before the `LOCK_EX` conditional can help. This was observed in the logging fixup `b8b63280f9bbc44a1b38041724b7a11938bb6fed`.
+
+## 5. Fade diagnostics append output values without bounds checks
+
+File: `driver/fade.c`, `log_fade_progress`, around lines 404–473.
+
+The per-output gamma and brightness strings use `strcat` into fixed-size buffers (`gamma_values[512]` and `brightness_values[256]`). The append length is not checked against the remaining capacity, so sufficiently many enabled outputs can overflow these buffers while fade diagnostics are assembled.
+
+## 6. Interrupted-fade gamma scaling clamps after narrowing conversion
+
+File: `driver/fade.c`, interrupted fade-in gamma reconstruction, around lines 1780–1788.
+
+The current gamma-ramp channels are divided by `start_ratio`, cast to `unsigned short`, and only then compared with 65535 for clamping. For ratios below 1, the scaled value can exceed the channel range before the cast; narrowing first defeats the intended clamp and may produce an invalid or wrapped ramp value. This was introduced by the later interrupted-fade restoration correction and is recorded only; source changes are outside this goal.
