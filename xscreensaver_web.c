@@ -1603,9 +1603,7 @@ void glFinish(void) {
 }
 
 void glVertex3f(GLfloat x, GLfloat y, GLfloat z) {
-    if (!immediate.in_begin_end) {
-        return;
-    }
+    if (!immediate.in_begin_end) return;
 
     if (immediate.vertex_count >= MAX_VERTICES) {
         DL(1, "WARNING: Vertex limit reached (%d), dropping vertex!\n", MAX_VERTICES);
