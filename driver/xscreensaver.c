@@ -1431,8 +1431,8 @@ grab_keyboard_and_mouse (Screen *screen)
       if (kstatus == GrabSuccess)
         break;
 
-      /* else, wait a second and try to grab again. */
-      sleep (1);
+      /* else, wait 0.1s and try to grab again. */
+      usleep (100000);
     }
 
   if (kstatus != GrabSuccess)
@@ -1454,8 +1454,8 @@ grab_keyboard_and_mouse (Screen *screen)
       if (mstatus == GrabSuccess)
         break;
 
-      /* else, wait a second and try to grab again. */
-      sleep (1);
+      /* else, wait 0.1s and try to grab again. */
+      usleep (100000);
     }
 
   if (mstatus != GrabSuccess)
