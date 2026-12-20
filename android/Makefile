@@ -487,7 +487,6 @@ run_check::
 debug::   local.properties m6502.h molecules.h run_check images_png_h
 	$(GRADLE) assembleDebug
 release:: local.properties m6502.h molecules.h run_check images_png_h
-	export APP_ABI=all ; \
 	$(GRADLE) assembleRelease
 
 
