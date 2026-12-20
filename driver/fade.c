@@ -374,7 +374,7 @@ static double query_brightness (Display *dpy, RROutput output) { (void)dpy; (voi
 
 /* Helper to log fade progress at 5% intervals */
 static void
-log_fade_progress (double ratio, Bool out_p, int *last_logged_percent, Display *dpy, void *gamma_info, int ngamma)
+log_fade_progress (const char *fade_type, double ratio, Bool out_p, int *last_logged_percent, Display *dpy, void *gamma_info, int ngamma)
 {
   int percent;
   if (out_p)
@@ -475,11 +475,11 @@ log_fade_progress (double ratio, Bool out_p, int *last_logged_percent, Display *
 # endif /* HAVE_RANDR_12 */
 
       if (current_5_percent == 0)
-        debug_log ("[FADE] %s: 0%% (start, target=%.2f)%s%s", (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str, brightness_str);
+        debug_log ("[FADE] %s (%s): 0%% (start, target=%.2f)%s%s", fade_type, (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str, brightness_str);
       else if (current_5_percent == 100)
-        debug_log ("[FADE] %s: 100%% (complete, target=%.2f)%s%s", (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str, brightness_str);
+        debug_log ("[FADE] %s (%s): 100%% (complete, target=%.2f)%s%s", fade_type, (out_p ? "fade-out" : "fade-in"), ratio, actual_gamma_str, brightness_str);
       else
-        debug_log ("[FADE] %s: %d%% (target=%.2f)%s%s", (out_p ? "fade-out" : "fade-in"), current_5_percent, ratio, actual_gamma_str, brightness_str);
+        debug_log ("[FADE] %s (%s): %d%% (target=%.2f)%s%s", fade_type, (out_p ? "fade-out" : "fade-in"), current_5_percent, ratio, actual_gamma_str, brightness_str);
       *last_logged_percent = current_5_percent;
     }
 }
@@ -852,11 +852,11 @@ colormap_fade (XtAppContext app, Display *dpy,
               ratio = *interrupted_ratio + (1.0 - *interrupted_ratio) * ratio;
           }
 
-        log_fade_progress (ratio, out_p, &last_logged_percent, dpy, NULL, 0);
         /* Continuously update interrupted_ratio during fade-out so it's current if interrupted */
         if (out_p && from_desktop_p && interrupted_ratio)
           *interrupted_ratio = ratio;
 
+        log_fade_progress ("colormap", ratio, out_p, &last_logged_percent, dpy, NULL, 0);
 
         /* For each screen, compute the current value of each color...
          */
@@ -1118,7 +1118,7 @@ sgi_gamma_fade (XtAppContext app, Display *dpy,
         double ratio = (end_time - now) / seconds;
         if (!out_p) ratio = 1-ratio;
 
-        log_fade_progress (ratio, out_p, &last_logged_percent, dpy, NULL, 0);
+        log_fade_progress ("SGI gamma", ratio, out_p, &last_logged_percent, dpy, NULL, 0);
 
         for (screen = 0; screen < nwindows; screen++)
           sgi_whack_gamma (dpy, screen, &info[screen], ratio);
@@ -1352,7 +1352,7 @@ xf86_gamma_fade (XtAppContext app, Display *dpy,
         double ratio = (end_time - now) / seconds;
         if (!out_p) ratio = 1-ratio;
 
-        log_fade_progress (ratio, out_p, &last_logged_percent, dpy, NULL, 0);
+        log_fade_progress ("XF86 gamma", ratio, out_p, &last_logged_percent, dpy, NULL, 0);
 
         for (screen = 0; screen < nscreens; screen++)
           xf86_whack_gamma (dpy, screen, &info[screen], ratio);
@@ -1898,16 +1898,23 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
                 }
             }
 
-           if (info[j].original_brightness >= 0.0)
-            debug_log ("[FADE] captured original gamma for screen %d (crtc=%lu, output=%s, brightness=%.2f, size=%d, first_red=%d, first_green=%d, first_blue=%d)",
-                      j, (unsigned long) crtc, info[j].output_name, info[j].original_brightness,
-                      info[j].gamma->size,
-                      info[j].gamma->red[0], info[j].gamma->green[0], info[j].gamma->blue[0]);
-          else
-            debug_log ("[FADE] captured original gamma for screen %d (crtc=%lu, output=%s, brightness=invalid, size=%d, first_red=%d, first_green=%d, first_blue=%d)",
-                      j, (unsigned long) crtc, info[j].output_name,
-                      info[j].gamma->size,
-                      info[j].gamma->red[0], info[j].gamma->green[0], info[j].gamma->blue[0]);
+          /* Only log "captured original gamma" during fade-out.
+             During fade-in, we're using the gamma ramp (either restored from interrupted fade-out
+             or the current black gamma ramp), but we didn't "capture" it - it was already captured
+             during fade-out or is the current state. */
+          if (out_p)
+            {
+              if (info[j].original_brightness >= 0.0)
+                debug_log ("[FADE] captured original gamma for screen %d (crtc=%lu, output=%s, brightness=%.2f, size=%d, first_red=%d, first_green=%d, first_blue=%d)",
+                          j, (unsigned long) crtc, info[j].output_name, info[j].original_brightness,
+                          info[j].gamma->size,
+                          info[j].gamma->red[0], info[j].gamma->green[0], info[j].gamma->blue[0]);
+              else
+                debug_log ("[FADE] captured original gamma for screen %d (crtc=%lu, output=%s, brightness=invalid, size=%d, first_red=%d, first_green=%d, first_blue=%d)",
+                          j, (unsigned long) crtc, info[j].output_name,
+                          info[j].gamma->size,
+                          info[j].gamma->red[0], info[j].gamma->green[0], info[j].gamma->blue[0]);
+            }
 
           /* #### is this test sufficient? */
           info[j].enabled_p = (rroi->connection != RR_Disconnected);
@@ -2009,10 +2016,11 @@ randr_gamma_fade (XtAppContext app, Display *dpy,
             ratio = (end_time - now) / seconds;
           }
 
-        log_fade_progress (ratio, reversed_p ? False : out_p, &last_logged_percent, dpy, info, nscreens);
         /* Continuously update interrupted_ratio during fade-out so it's current if interrupted */
         if (out_p && from_desktop_p && !reversed_p && interrupted_ratio)
           *interrupted_ratio = ratio;
+
+        log_fade_progress ("RANDR gamma", ratio, reversed_p ? False : out_p, &last_logged_percent, dpy, info, nscreens);
 
         for (screen = 0; screen < nscreens; screen++)
           {
@@ -2740,11 +2748,15 @@ xshm_fade (XtAppContext app, Display *dpy,
               ratio = *interrupted_ratio + (1.0 - *interrupted_ratio) * ratio;
           }
 
-        log_fade_progress (ratio, out_p, &last_logged_percent, dpy, NULL, 0);
         /* Continuously update interrupted_ratio during fade-out so it's current if interrupted */
         if (out_p && from_desktop_p && interrupted_ratio)
           *interrupted_ratio = ratio;
 
+# ifdef USE_GL
+        log_fade_progress ("OpenGL", ratio, out_p, &last_logged_percent, dpy, NULL, 0);
+# else /* !USE_GL */
+        log_fade_progress ("XSHM", ratio, out_p, &last_logged_percent, dpy, NULL, 0);
+# endif /* !USE_GL */
 
         for (screen = 0; screen < nwindows; screen++)
 # ifdef USE_GL
